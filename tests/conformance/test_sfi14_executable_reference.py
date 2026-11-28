@@ -283,3 +283,50 @@ def test_due_dates_are_obligations_not_settlement_confirmation(compiled, schedul
     assert all(item.settlement_status == "UNSETTLED" for item in result.ledger.entries)
     settlement_events = [item for item in result.trace if item.event_kind == "CASHFLOW_SETTLEMENT"]
     assert len(settlement_events) == len(result.ledger.entries)
+
+
+def test_fixing_snapshot_rejects_duplicate_fixing_key_with_distinct_record_ids(compiled, scheduler):
+    snapshot = make_fixings(compiled, scheduler)
+    first = snapshot.records[0]
+    duplicate_key = FixingRecord(
+        record_id="different-record-id-same-fixing",
+        underlying_id=first.underlying_id,
+        fixing_date=first.fixing_date,
+        source=first.source,
+        value=first.value,
+        price_field=first.price_field,
+        currency=first.currency,
+    )
+    result = run(compiled, scheduler, FixingSnapshot(snapshot.records + (duplicate_key,)))
+    assert result.state == LifecycleState.FAILED
+    assert result.diagnostics[0].code == "DUPLICATE_FIXING"
+
+
+def test_trace_links_contract_calendar_fixings_and_ledger(compiled, scheduler):
+    fixings = make_fixings(compiled, scheduler)
+    result = run(compiled, scheduler, fixings)
+    event = next(item for item in result.trace if item.event_id is not None)
+    assert event.contract_hash == compiled.contract_hash
+    assert event.calendar_bundle_hash == scheduler.calendars.content_hash
+    assert event.calendar_bundle_id == scheduler.calendars.bundle_id
+    assert event.calendar_bundle_version == scheduler.calendars.version
+    assert event.fixing_snapshot_hash == fixings.content_hash
+    assert result.fixing_snapshot_hash == fixings.content_hash
+    assert any(reference.startswith("FIR_CONTRACT:") for reference in event.input_references)
+    assert result.reconcile()
+
+
+def test_each_contractual_payment_uses_three_target_business_days(compiled, scheduler):
+    calendar = scheduler.calendars.resolve("TARGET")
+    for item in scheduler.build_schedule(compiled.contract):
+        resolved = scheduler.settlement_date(compiled.contract, item.adjusted_date)
+        assert resolved.lag_count == 3
+        assert resolved.lag_unit == "business_days"
+        cursor = item.adjusted_date
+        business_days = 0
+        from datetime import timedelta
+        while business_days < 3:
+            cursor += timedelta(days=1)
+            if cursor.weekday() not in calendar.weekend_days and cursor.isoformat() not in calendar.holidays:
+                business_days += 1
+        assert resolved.adjusted_payment_date == cursor
