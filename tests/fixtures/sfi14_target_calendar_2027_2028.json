@@ -5,7 +5,7 @@
     {
       "calendar_id": "TARGET",
       "version": "TARGET-2027-2028",
-      "source": "TARGET closing-day rules: 1 January, Good Friday, Easter Monday, 1 May, 25 December and 26 December",
+      "source": "European Central Bank TARGET closing-day calendar; TARGET closing days are marked with an asterisk on the ECB public-holidays page.",
       "supported_from": "2027-01-01",
       "supported_through": "2028-12-31",
       "weekend_days": [
@@ -25,7 +25,8 @@
         "2028-05-01",
         "2028-12-25",
         "2028-12-26"
-      ]
+      ],
+      "source_url": "https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html"
     }
   ]
 }
