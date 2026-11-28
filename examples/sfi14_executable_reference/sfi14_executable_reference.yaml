@@ -1,0 +1,114 @@
+psl_version: "1.0"
+
+product:
+  id: "FK-SFI14-EXEC-001"
+  name: "SFI-14 Exact Coupon Lifecycle Reference"
+  category: "structured_product"
+  subtype: "phoenix_autocallable"
+  currency: "EUR"
+
+contract:
+  notional:
+    amount: 100000.00
+    currency: "EUR"
+  inception_date: "2027-01-14"
+  maturity_date: "2028-01-14"
+  settlement:
+    currency: "EUR"
+    payment_lag: 3
+    payment_lag_unit: "business_days"
+
+underlyings:
+  - id: "SFI14-U1"
+    type: "equity_index"
+    name: "Synthetic Underlying 1"
+    market_identifier:
+      scheme: "INTERNAL"
+      value: "SFI14-U1"
+    currency: "EUR"
+  - id: "SFI14-U2"
+    type: "equity_index"
+    name: "Synthetic Underlying 2"
+    market_identifier:
+      scheme: "INTERNAL"
+      value: "SFI14-U2"
+    currency: "EUR"
+  - id: "SFI14-U3"
+    type: "equity_index"
+    name: "Synthetic Underlying 3"
+    market_identifier:
+      scheme: "INTERNAL"
+      value: "SFI14-U3"
+    currency: "EUR"
+
+reference:
+  aggregation: "WORST_OF"
+  underlyings:
+    - "SFI14-U1"
+    - "SFI14-U2"
+    - "SFI14-U3"
+
+schedule:
+  observation_schedule:
+    frequency: "quarterly"
+    first_observation: "2027-04-14"
+    calendar: "TARGET"
+    business_day_convention: "modified_following"
+
+payoff:
+  components:
+    - id: "coupon"
+      type: "memory_coupon"
+      annual_rate: 0.1095
+      condition:
+        reference: "worst_of_performance"
+        operator: "GTE"
+        threshold: 0.50
+      memory:
+        enabled: true
+        unpaid_coupon: "accumulate"
+
+    - id: "autocall"
+      type: "autocall"
+      eligibility:
+        start_observation: 2
+      trigger:
+        reference: "worst_of_performance"
+        operator: "GTE"
+        threshold: 1.00
+      terminate_product: true
+
+    - id: "capital_redemption"
+      type: "conditional_capital_protection"
+      barrier:
+        level: 0.60
+      observation: "maturity"
+
+execution:
+  performance:
+    initial_fixing_date: "2027-01-13"
+    initial_fixing_source: "SFI14_SYNTHETIC_FIXINGS_V1"
+    price_field: "official_close"
+    formula: "price_over_initial"
+    fx_treatment: "local_currency"
+  coupon:
+    day_count: "ACT_365F"
+    accrual_start_rule: "inception_date_for_first_period_then_previous_observation"
+    accrual_end_rule: "observation_date"
+    payment_date_rule: "observation_date"
+    stub_rule: "short_first"
+    rounding_decimals: 2
+    rounding_mode: "half_even"
+  same_date_priority:
+    - "coupon"
+    - "autocall"
+    - "capital_redemption"
+  autocall_redemption:
+    principal_fraction: 1.0
+    unpaid_coupon_policy: "pay_all"
+  maturity_redemption:
+    above_barrier_principal_fraction: 1.0
+    below_barrier_formula: "worst_of_performance"
+    equality_treatment: "protected"
+  settlement_calendar: "TARGET"
+  settlement_business_day_convention: "modified_following"
