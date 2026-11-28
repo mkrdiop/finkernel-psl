@@ -5,18 +5,20 @@
 **Repository:** `mkrdiop/finkernel-psl`  
 **Base:** `main` at `68312aa156bcc08f522b3b21984b9ce53aa30862`  
 **Reviewed branch:** `sfi-14/executable-reference-fixture`  
-**Reviewed code/test commit:** `8ce42ea98d14a0421963eae501aebe2781fa2e7e`
+**Reviewed code/test commit:** `8ce42ea98d14a0421963eae501aebe2781fa2e7e`  
+**Evidence-review documentation commit / current branch head:** `316a46499982a5ba7f5eaa5e73f531c52a5358ab`
 
 ## 1. Review disposition
 
 **PASS WITH RESIDUAL LIMITATIONS — suitable to request a draft PR, subject to the residual issues and review note below being visible to reviewers.**
 
-The available local compiler, focused conformance and in-scope regression evidence is positive. The six-file change set is isolated to new SFI-14 fixture, test, input and documentation artifacts. No SFI-14 implementation defect was identified in the reviewed source and tests. This is not CI acceptance, Project Owner acceptance of the delivered implementation, merge authorization or deployment authorization.
+The available local compiler, focused conformance and in-scope regression evidence is positive. The six-file implementation change set is isolated to new SFI-14 fixture, test, input and implementation-documentation artifacts; this formal review report is a separate seventh, documentation-only addition. No SFI-14 implementation defect was identified in the reviewed source and tests. This is not CI acceptance, Project Owner acceptance of the delivered implementation, merge authorization or deployment authorization.
 
 ## 2. Repository and scope inspection
 
-GitHub comparison reports the SFI-14 branch as **12 commits ahead and 0 behind** `main`. The complete change set consists of six added files and no modified or deleted existing files:
+The implementation comparison at code-review time reported **12 commits ahead and 0 behind** `main`, with six implementation artifacts added and no existing files modified or deleted. The formal review report was then added as a seventh, documentation-only file. At the current evidence-review head, GitHub reports **13 commits ahead and 0 behind**, seven added files total (the six implementation artifacts plus this report), and no modified or deleted existing files:
 
+- `docs/SFI-14_EVIDENCE_REVIEW.md` (documentation-only review artifact)
 - `docs/SFI-14_IMPLEMENTATION.md`
 - `examples/sfi14_executable_reference/sfi14_executable_reference.yaml`
 - `tests/conformance/test_sfi14_executable_reference.py`
