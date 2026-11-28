@@ -8,7 +8,7 @@
 The executable reference is a distinct contract fixture:
 
 - PSL source: `examples/sfi14_executable_reference/sfi14_executable_reference.yaml`
-- FIR canonical golden: `tests/golden/sfi14_executable_reference_contract.canonical.json`
+- FIR canonical golden candidate: `tests/golden/sfi14_executable_reference_contract.canonical.json` (prepared from the existing canonical FIR 1.0 shape; compiler confirmation remains pending)
 - Synthetic fixing snapshot: `tests/fixtures/sfi14_synthetic_fixings_v1.json`
 - TARGET calendar manifest: `tests/fixtures/sfi14_target_calendar_2027_2028.json`
 - Conformance tests: `tests/conformance/test_sfi14_executable_reference.py`
@@ -96,7 +96,7 @@ No SFI-15, SFI-20, valuation, Monte Carlo, external market data, payment executi
 
 ## 7. Verification and remaining authorization gate
 
-Implementation artifacts have been committed to the dedicated branch. **No tests, compiler execution, CI workflow, or runtime execution have been performed** because test execution remains a separate authorization gate.
+Implementation artifacts have been committed to the dedicated branch. The FIR golden is a candidate prepared by applying the accepted fixture terms to the existing canonical FIR 1.0 contract shape; it has not yet been confirmed by the compiler. **No tests, compiler execution, CI workflow, or runtime execution have been performed** because execution remains a separate authorization gate.
 
 After explicit test-execution authorization, run the existing compiler/golden suite, focused SFI-14 conformance tests, existing SFI-11/SFI-12/SFI-13 regression suite, lint/static checks and supported Python CI matrix. Capture commit SHA, workflow run, job results, environment, trace/ledger evidence and deterministic hashes.
 
