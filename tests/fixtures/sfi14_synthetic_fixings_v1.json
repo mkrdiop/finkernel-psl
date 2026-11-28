@@ -1,0 +1,57 @@
+{
+  "fixture_id": "FK-SFI14-EXEC-001",
+  "source": "SFI14_SYNTHETIC_FIXINGS_V1",
+  "price_field": "official_close",
+  "initial_fixing_date": "2027-01-13",
+  "initial_prices": {
+    "SFI14-U1": "100",
+    "SFI14-U2": "100",
+    "SFI14-U3": "100"
+  },
+  "observations": [
+    {
+      "date": "2027-04-14",
+      "prices": {
+        "SFI14-U1": "80",
+        "SFI14-U2": "80",
+        "SFI14-U3": "80"
+      }
+    },
+    {
+      "date": "2027-07-14",
+      "prices": {
+        "SFI14-U1": "80",
+        "SFI14-U2": "80",
+        "SFI14-U3": "80"
+      }
+    },
+    {
+      "date": "2027-10-14",
+      "prices": {
+        "SFI14-U1": "80",
+        "SFI14-U2": "80",
+        "SFI14-U3": "80"
+      }
+    },
+    {
+      "date": "2028-01-14",
+      "prices": {
+        "SFI14-U1": "80",
+        "SFI14-U2": "80",
+        "SFI14-U3": "80"
+      }
+    }
+  ],
+  "baseline_expectation": {
+    "coupon_obligations_eur": [
+      "2700",
+      "2730",
+      "2760",
+      "2760"
+    ],
+    "total_coupon_eur": "10950",
+    "maturity_worst_of_performance": "0.8",
+    "principal_redemption_eur": "100000",
+    "lifecycle_state": "MATURED"
+  }
+}
