@@ -1,0 +1,31 @@
+{
+  "bundle_id": "SFI14-TARGET-2027-2028",
+  "version": "1.0",
+  "calendars": [
+    {
+      "calendar_id": "TARGET",
+      "version": "TARGET-2027-2028",
+      "source": "TARGET closing-day rules: 1 January, Good Friday, Easter Monday, 1 May, 25 December and 26 December",
+      "supported_from": "2027-01-01",
+      "supported_through": "2028-12-31",
+      "weekend_days": [
+        5,
+        6
+      ],
+      "holidays": [
+        "2027-01-01",
+        "2027-03-26",
+        "2027-03-29",
+        "2027-05-01",
+        "2027-12-25",
+        "2027-12-26",
+        "2028-01-01",
+        "2028-04-14",
+        "2028-04-17",
+        "2028-05-01",
+        "2028-12-25",
+        "2028-12-26"
+      ]
+    }
+  ]
+}
