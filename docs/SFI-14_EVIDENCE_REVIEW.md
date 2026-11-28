@@ -7,7 +7,7 @@
 **Reviewed branch:** `sfi-14/executable-reference-fixture`  
 **Reviewed code/test commit:** `8ce42ea98d14a0421963eae501aebe2781fa2e7e`
 
-**Evidence-review documentation commit / current branch head:** `316a46499982a5ba7f5eaa5e73f531c52a5358ab`
+**Evidence-review report introduced in commit:** `316a46499982a5ba7f5eaa5e73f531c52a5358ab`
 
 ## 1. Review disposition
 
