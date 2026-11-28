@@ -85,15 +85,15 @@ def make_fixings(document, scheduler, overrides=None):
         ))
 
     overrides = overrides or {}
+    manifest_observations = {
+        item["date"]: item["prices"] for item in initial["observations"]
+    }
     dates = {item.adjusted_date for item in scheduler.build_schedule(contract)}
     for fixing_date in sorted(dates):
-        values = overrides.get(fixing_date.isoformat())
+        date_key = fixing_date.isoformat()
+        values = overrides.get(date_key) or manifest_observations[date_key]
         for underlying in contract.underlyings:
-            value = (
-                values[underlying.id]
-                if values and underlying.id in values
-                else "80"
-            )
+            value = values[underlying.id]
             records.append(FixingRecord(
                 record_id=f"{underlying.id}-{fixing_date.isoformat()}",
                 underlying_id=underlying.id,
@@ -118,6 +118,10 @@ def test_fixture_compiles_to_fir_1_0_golden(compiler, source):
     assert result.fir.provenance.psl_version == "1.0"
     assert result.fir.provenance.fir_version == "1.0"
     assert result.fir.provenance.compiler_version == "1.0.0"
+    repeated = compiler.compile(source)
+    assert repeated.success
+    assert repeated.fir.contract_hash == result.fir.contract_hash
+    assert repeated.fir.provenance.source_hash == result.fir.provenance.source_hash
 
 
 def test_fixture_is_distinct_from_phoenix_and_preserves_frozen_contract():
@@ -198,7 +202,8 @@ def test_autocall_from_second_observation_pays_memory_once_and_terminates(compil
     principal = [item for item in result.ledger.entries if item.cashflow_type == "PRINCIPAL"]
     assert [item.amount for item in coupons] == [Decimal("5430")]
     assert [item.amount for item in principal] == [Decimal("100000")]
-    assert not [item for item in result.trace if item.suppression_reason == "CONTRACT_ALREADY_TERMINAL" and item.event_kind == "MATURITY_EVALUATION"]
+    assert any(item.suppression_reason == "CONTRACT_ALREADY_TERMINAL" for item in result.trace)
+    assert len(principal) == 1
 
 
 @pytest.mark.parametrize(
