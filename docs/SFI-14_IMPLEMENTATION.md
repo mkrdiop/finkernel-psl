@@ -1,6 +1,6 @@
 # SFI-14 — Executable Reference Fixture Implementation
 
-**Status:** Implementation artifacts committed on `sfi-14/executable-reference-fixture`. Tests and CI have not been executed; separate Project Owner authorization is required.
+**Status:** Implementation artifacts committed on `sfi-14/executable-reference-fixture`; compiler, SFI-14 conformance tests and the in-scope regression suite executed successfully on Python 3.12.7. Full-suite collection remains blocked by two pre-existing environment/legacy-runtime issues documented below.
 **Scope:** SFI-14 only. No runtime source, PSL/FIR schema, frozen contract, Phoenix fixture, or legacy runtime changes.
 
 ## 1. Fixture identity and PSL 1.0 compatibility
@@ -8,7 +8,7 @@
 The executable reference is a distinct contract fixture:
 
 - PSL source: `examples/sfi14_executable_reference/sfi14_executable_reference.yaml`
-- FIR canonical golden candidate: `tests/golden/sfi14_executable_reference_contract.canonical.json` (prepared from the existing canonical FIR 1.0 shape; compiler confirmation remains pending)
+- FIR canonical golden: `tests/golden/sfi14_executable_reference_contract.canonical.json` (compiler output confirmed byte-for-byte after canonical JSON normalization by the SFI-14 conformance test)
 - Synthetic fixing snapshot: `tests/fixtures/sfi14_synthetic_fixings_v1.json`
 - TARGET calendar manifest: `tests/fixtures/sfi14_target_calendar_2027_2028.json`
 - Conformance tests: `tests/conformance/test_sfi14_executable_reference.py`
@@ -94,10 +94,19 @@ No edits were made to:
 
 No SFI-15, SFI-20, valuation, Monte Carlo, external market data, payment execution, settlement confirmation or deployment work is included.
 
-## 7. Verification and remaining authorization gate
+## 7. Verification evidence and remaining gates
 
-Implementation artifacts have been committed to the dedicated branch. The FIR golden is a candidate prepared by applying the accepted fixture terms to the existing canonical FIR 1.0 contract shape; it has not yet been confirmed by the compiler. **No tests, compiler execution, CI workflow, or runtime execution have been performed** because execution remains a separate authorization gate.
+Execution was authorized by the Project Owner on 2026-11-28. The following commands were run locally on Windows using Python 3.12.7 and the repository's configured pytest environment:
 
-After explicit test-execution authorization, run the existing compiler/golden suite, focused SFI-14 conformance tests, existing SFI-11/SFI-12/SFI-13 regression suite, lint/static checks and supported Python CI matrix. Capture commit SHA, workflow run, job results, environment, trace/ledger evidence and deterministic hashes.
+| Verification | Result |
+|---|---|
+| PSL 1.0 compile + canonical FIR 1.0 golden comparison + repeat-compile hash determinism (`test_fixture_compiles_to_fir_1_0_golden`) | Passed |
+| Focused SFI-14 conformance (`pytest tests/conformance/test_sfi14_executable_reference.py -q`) | **19 passed** |
+| In-scope compiler, conformance, lifecycle/scheduler, unit and golden regression suite | **215 passed; 70 subtests passed** |
+| `git diff --check` | Passed |
 
-A passing test suite is not itself Project Owner acceptance. PR review, merge authorization and deployment remain separate gates.
+The first focused run exposed two test defects, not runtime/compiler defects: the module-scoped compiled fixture depended on the function-scoped compiler fixture, and the same-date priority permutations generated an invalid barrier ordering. The compiled fixture now uses function scope. The priority test now uses valid ordering (coupon barrier 0.70, autocall threshold 0.80, capital barrier 0.60) and maturity performance 0.85 so coupon, autocall and capital redemption are all eligible on the same date. The PSL 1.0 compiler's validation rules were not changed. The corrected SFI-14 module then passed all 19 tests.
+
+A full `pytest -q` collection was also attempted. It could not collect the entire repository because (1) the local environment lacks the declared development dependency `hypothesis`, required by `tests/property/test_hash_properties.py`, and (2) the legacy `tests/runtime/test_execution_runtime.py` imports `FIRModel`, which is not exported by the current `finkernel.fir.models`. Neither issue is in the SFI-14 implementation scope; no legacy runtime code or dependencies were changed. The in-scope regression command excluded those two blocked modules and completed with 215 passing tests and 70 passing subtests.
+
+No GitHub Actions workflow/CI was triggered. No PR was created, merged or deployed. No SFI-15 work, PSL/FIR schema change, rounding semantic change, Phoenix fixture modification, payment execution or settlement confirmation was performed. A passing test suite is not itself Project Owner acceptance; PR review, merge authorization and deployment remain separate gates.

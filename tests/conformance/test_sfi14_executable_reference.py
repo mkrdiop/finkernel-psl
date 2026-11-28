@@ -1,7 +1,7 @@
 """SFI-14 executable reference fixture conformance tests.
 
-These tests are committed as implementation artifacts. They have not been run
-under the current Project Owner authorization.
+These tests validate the separate exact-coupon PSL 1.0 reference fixture
+without changing frozen compiler or runtime semantics.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def source():
     return FIXTURE.read_text(encoding="utf-8")
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def compiled(compiler, source):
     result = compiler.compile(source)
     assert result.success, [item.format() for item in result.diagnostics]
@@ -262,13 +262,14 @@ def test_all_same_date_priority_permutations_are_supported(compiler, source, sch
     for priority in permutations(("coupon", "autocall", "capital_redemption")):
         candidate = copy.deepcopy(base)
         candidate["execution"]["same_date_priority"] = list(priority)
+        candidate["payoff"]["components"][0]["condition"]["threshold"] = 0.7
         candidate["payoff"]["components"][1]["eligibility"]["start_observation"] = 4
-        candidate["payoff"]["components"][1]["trigger"]["threshold"] = 0.5
+        candidate["payoff"]["components"][1]["trigger"]["threshold"] = 0.8
         result = compiler.compile(yaml.safe_dump(candidate, sort_keys=False))
         assert result.success, [item.format() for item in result.diagnostics]
         schedule = scheduler.build_schedule(result.fir.contract)
         overrides = {
-            maturity: {item.id: "60" for item in result.fir.contract.underlyings}
+            maturity: {item.id: "85" for item in result.fir.contract.underlyings}
         }
         execution = run(result.fir, scheduler, make_fixings(result.fir, scheduler, overrides))
         expected = (
