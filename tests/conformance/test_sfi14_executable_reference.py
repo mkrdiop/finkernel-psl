@@ -252,6 +252,8 @@ def test_identical_inputs_produce_identical_run_trace_and_ledger(compiled, sched
     assert first.run_id == second.run_id
     assert first.trace == second.trace
     assert first.ledger == second.ledger
+    assert first.fixing_snapshot_hash == second.fixing_snapshot_hash
+    assert first.calendar_bundle_hash == second.calendar_bundle_hash
 
 
 def test_all_same_date_priority_permutations_are_supported(compiler, source, scheduler):
@@ -330,3 +332,13 @@ def test_each_contractual_payment_uses_three_target_business_days(compiled, sche
             if cursor.weekday() not in calendar.weekend_days and cursor.isoformat() not in calendar.holidays:
                 business_days += 1
         assert resolved.adjusted_payment_date == cursor
+
+
+
+def test_calendar_out_of_range_is_rejected(compiler, source, scheduler):
+    candidate = yaml.safe_load(source)
+    candidate["contract"]["maturity_date"] = "2029-01-14"
+    result = compiler.compile(yaml.safe_dump(candidate, sort_keys=False))
+    assert result.success, [item.format() for item in result.diagnostics]
+    with pytest.raises(ValueError, match="CALENDAR_OUT_OF_RANGE"):
+        scheduler.build_schedule(result.fir.contract)
