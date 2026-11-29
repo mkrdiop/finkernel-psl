@@ -13,7 +13,7 @@ The SFI-15 implementation and the in-scope repository test selection pass locall
 
 The previously missing `hypothesis` dependency has been resolved in each isolated test environment. No test failure was observed in the in-scope CI-equivalent selection.
 
-This is local workflow-equivalent evidence, not a claim that GitHub Actions passed. The implementation branch has now been committed and pushed to GitHub; the push triggers the repository workflow on `m2/**`. No PR has been created. The hosted Actions result must be checked separately. This report is evidence for Project Owner review, not M2 acceptance, merge authorization or deployment authorization.
+This is local workflow-equivalent evidence, not a claim that GitHub Actions passed. The implementation branch has now been committed and pushed to GitHub; the push triggers the repository workflow on `m2/**`. No PR has been created. The hosted GitHub Actions matrix subsequently completed successfully on run `46286623625` for Python 3.10, 3.11 and 3.12. This report is evidence for Project Owner review, not M2 acceptance, merge authorization or deployment authorization.
 
 ## 2. Authorized scope and boundaries
 
@@ -120,7 +120,7 @@ Additional focused regression evidence recorded earlier:
 
 The local three-version matrix is complete and green. It is not the same execution environment as the hosted GitHub Actions job: the workflow runs on `ubuntu-latest`, while these checks ran on the local Windows machine.
 
-The branch `m2/sfi-15-determinism-replay-regression` was pushed to GitHub after the Project Owner authorized publication. The workflow is configured for pushes to `m2/**`, so a hosted run is expected from this push; its result is not asserted in this dossier. No PR has been created. The hosted run must be inspected before treating hosted CI as complete.
+The branch `m2/sfi-15-determinism-replay-regression` was pushed to GitHub after the Project Owner authorized publication. The first hosted run exposed a Windows/Linux line-ending mismatch in the manifest hash test. The test and manifest were corrected to hash Git-normalized LF bytes. The subsequent hosted matrix run `46286623625` completed successfully for Python 3.10, 3.11 and 3.12 on Ubuntu. No PR has been created.
 
 ## 8. Repository state and provenance
 
@@ -133,7 +133,7 @@ The branch `m2/sfi-15-determinism-replay-regression` was pushed to GitHub after 
 
 ## 9. Residual risks and review observations
 
-1. **Hosted Actions verification.** The first Ubuntu run exposed a platform-dependent line-ending mismatch in the new manifest integrity test. The manifest and test are being corrected to hash Git-normalized LF bytes; the next hosted run will verify the correction.
+1. **Hosted Actions.** The initial Ubuntu run exposed a platform-dependent line-ending mismatch in the manifest integrity test. The test and manifest were corrected to hash Git-normalized LF bytes. The subsequent Ubuntu matrix passed on Python 3.10, 3.11 and 3.12 (run `46286623625`).
 2. **Idempotency scope is in-process reducer execution.** This is not durable replay, cross-run deduplication or persistence. No such capability is claimed.
 3. **Collision behavior is fail-closed.** A collision transitions the run to `FAILED`, appends a collision trace record and stops processing. The reducer does not attempt recovery.
 4. **Legacy SFI-31 test remains excluded.** The repository CI workflow does not include `tests/runtime/test_execution_runtime.py`; this SFI-15 work does not resolve that separate issue.
@@ -143,7 +143,7 @@ No in-scope test failure or PSL/FIR semantic regression was observed in the loca
 
 ## 10. Project Owner review and decision
 
-**Recommended evidence disposition:** accept this dossier as the SFI-15 implementation and local regression evidence package. The branch is published; hosted GitHub Actions status remains a separate verification item.
+**Recommended evidence disposition:** accept this dossier as the SFI-15 implementation and local regression evidence package. The branch is published and the hosted GitHub Actions three-version matrix has passed (run `46286623625`).
 
 **Not requested or implied by this report:**
 - M2 final acceptance.
