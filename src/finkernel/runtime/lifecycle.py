@@ -445,10 +445,31 @@ class LifecycleReducer:
         performance_cache: dict[str, tuple[Fraction, tuple[str, ...]]] = {}
         initial_date = contract.execution_terms.performance.initial_fixing_date
         pending_events = list(events)
+        seen_events: dict[str, ScheduledEvent] = {}
         event_cursor = 0
         while event_cursor < len(pending_events):
             event = pending_events[event_cursor]
             event_cursor += 1
+            prior_event = seen_events.get(event.event_id)
+            if prior_event is not None:
+                if prior_event != event:
+                    previous = state
+                    code = "EVENT_ID_COLLISION"
+                    diagnostics.append(RuntimeDiagnostic(
+                        code,
+                        f"Event ID {event.event_id} was reused with different event content",
+                        event.event_id,
+                    ))
+                    state = LifecycleState.FAILED
+                    add_trace(
+                        event, previous, state, memory_before=memory,
+                        memory_after=memory, diagnostic_code=code,
+                    )
+                    break
+                # An exact duplicate is an idempotent no-op: it must not
+                # mutate lifecycle state or create another trace/ledger entry.
+                continue
+            seen_events[event.event_id] = event
             if state == LifecycleState.FAILED:
                 break
             if state in {LifecycleState.TERMINATED_AUTOCALL, LifecycleState.MATURED} and event.kind != "CASHFLOW_SETTLEMENT":
