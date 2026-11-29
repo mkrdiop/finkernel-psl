@@ -1,10 +1,10 @@
 # SFI-15 — Determinism, Replay and Regression Evidence Dossier
 
-**Evidence date:** 2026-11-29  
-**Repository:** `mkrdiop/finkernel-psl`  
-**Base commit:** `616105908adc58b0b382eea642d797a6a5c18de5`  
-**Branch:** `m2/sfi-15-determinism-replay-regression`  
-**Review status:** READY FOR PROJECT OWNER REVIEW — LOCAL PYTHON MATRIX PASS; HOSTED GITHUB ACTIONS NOT RUN  
+**Evidence date:** 2026-11-29
+**Repository:** `mkrdiop/finkernel-psl`
+**Base commit:** `616105908adc58b0b382eea642d797a6a5c18de5`
+**Branch:** `m2/sfi-15-determinism-replay-regression`
+**Review status:** READY FOR PROJECT OWNER REVIEW — LOCAL PYTHON MATRIX PASS; HOSTED GITHUB ACTIONS NOT RUN
 **Acceptance status:** M2 final acceptance is explicitly not granted by this dossier.
 
 ## 1. Executive disposition
@@ -13,7 +13,7 @@ The SFI-15 implementation and the in-scope repository test selection pass locall
 
 The previously missing `hypothesis` dependency has been resolved in each isolated test environment. No test failure was observed in the in-scope CI-equivalent selection.
 
-This is local workflow-equivalent evidence, not a claim that GitHub Actions ran. The branch remains local and unpushed; no PR was created. The hosted Actions matrix therefore remains unexecuted. This report is evidence for Project Owner review, not M2 acceptance, merge authorization or deployment authorization.
+This is local workflow-equivalent evidence, not a claim that GitHub Actions passed. The implementation branch has now been committed and pushed to GitHub; the push triggers the repository workflow on `m2/**`. No PR has been created. The hosted Actions result must be checked separately. This report is evidence for Project Owner review, not M2 acceptance, merge authorization or deployment authorization.
 
 ## 2. Authorized scope and boundaries
 
@@ -30,7 +30,7 @@ Out of scope and unchanged:
 - Durable replay infrastructure, event store, database, cross-run persistence, recovery, checkpointing and distributed protocol.
 - SFI-31 legacy runtime test import issue and SFI-32 TARGET calendar digest.
 - Unrelated refactoring and dependency upgrades.
-- Push, commit, PR creation, merge and deployment.
+- PR creation, merge and deployment. The implementation commit and branch push were subsequently authorized and performed.
 - M2 final acceptance, which remains a separate Project Owner decision.
 
 ## 3. Changed artifacts
@@ -118,18 +118,18 @@ Additional focused regression evidence recorded earlier:
 
 ## 7. CI execution qualification
 
-The local three-version matrix is complete and green. It is not the same execution environment as the hosted GitHub Actions job: the workflow runs on `ubuntu-latest`, while these checks ran on the local Windows machine. No GitHub Actions run is claimed.
+The local three-version matrix is complete and green. It is not the same execution environment as the hosted GitHub Actions job: the workflow runs on `ubuntu-latest`, while these checks ran on the local Windows machine.
 
-The branch is still local, has not been pushed, and has no PR. A hosted GitHub Actions matrix run would require a push or PR event. Those actions were not authorized by the current SFI-15 scope and have not been performed. This limitation should remain visible to reviewers.
+The branch `m2/sfi-15-determinism-replay-regression` was pushed to GitHub after the Project Owner authorized publication. The workflow is configured for pushes to `m2/**`, so a hosted run is expected from this push; its result is not asserted in this dossier. No PR has been created. The hosted run must be inspected before treating hosted CI as complete.
 
 ## 8. Repository state and provenance
 
 - Branch: `m2/sfi-15-determinism-replay-regression`.
-- `HEAD`: `616105908adc58b0b382eea642d797a6a5c18de5`.
-- `origin/main`: `616105908adc58b0b382eea642d797a6a5c18de5`.
-- The branch has no commits ahead of `origin/main`; all SFI-15 changes are local working-tree changes.
-- `git diff --check`: passed (Git emitted only the existing Windows LF-to-CRLF working-copy warning for the edited lifecycle file).
-- No push, commit, PR, merge or deployment performed.
+- Base commit: `616105908adc58b0b382eea642d797a6a5c18de5`.
+- Implementation commit: `a2a7607d0303c302e49dbecafa49ab965920c7d1` (`Implement SFI-15 deterministic lifecycle replay`).
+- The branch is published on `origin` and tracks `origin/m2/sfi-15-determinism-replay-regression`.
+- GitHub branch and commit were independently verified after push.
+- No PR, merge or deployment has been performed.
 
 ## 9. Residual risks and review observations
 
@@ -143,11 +143,11 @@ No in-scope test failure or PSL/FIR semantic regression was observed in the loca
 
 ## 10. Project Owner review and decision
 
-**Recommended evidence disposition:** accept this dossier as the SFI-15 local implementation and regression evidence package, with the hosted GitHub Actions run explicitly outstanding.
+**Recommended evidence disposition:** accept this dossier as the SFI-15 implementation and local regression evidence package. The branch is published; hosted GitHub Actions status remains a separate verification item.
 
 **Not requested or implied by this report:**
 - M2 final acceptance.
-- Authorization to push or create a PR.
+- PR creation.
 - Merge or deployment authorization.
 
 The Project Owner retains the sole authority to decide M2 acceptance after reviewing this dossier and any subsequent hosted CI evidence.
