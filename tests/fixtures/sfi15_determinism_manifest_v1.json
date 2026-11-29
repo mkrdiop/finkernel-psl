@@ -8,22 +8,22 @@
     {
       "role": "SFI-14 generic executable reference source",
       "path": "examples/sfi14_executable_reference/sfi14_executable_reference.yaml",
-      "sha256": "21563a48b8e9bfc68033c8423fee51b2efcc433d908622ecfa7b826b1e9f693c"
+      "sha256": "1a047f5717b561c1843cbdc837825927978a9ed44e2f7960ac92e0b127296ac3"
     },
     {
       "role": "SFI-14 canonical FIR contract golden",
       "path": "tests/golden/sfi14_executable_reference_contract.canonical.json",
-      "sha256": "80583130c483583cb0726b8529d8ce65ce2ff172ab2999069588052c55590bad"
+      "sha256": "51d8db79c867bdfa1362cdea97212d1c132d8779523679ade9aa487651de0bfc"
     },
     {
       "role": "SFI-14 synthetic fixing snapshot",
       "path": "tests/fixtures/sfi14_synthetic_fixings_v1.json",
-      "sha256": "f90a2f704d14a763e7b5646cea02372c66f2c506e0eebe57d5f0702efb46de27"
+      "sha256": "4bdbd4b2efbbc0a85057aad8e6a4e7ad01eb8911f5a39967e3d0c933fe483c10"
     },
     {
       "role": "SFI-14 TARGET calendar bundle",
       "path": "tests/fixtures/sfi14_target_calendar_2027_2028.json",
-      "sha256": "54b835153761d4c3b98eeb01d3cfd9f63d0bb3565b0dcf70f09de46fb1574033"
+      "sha256": "9e5edc724697af091f6555f698f2951c5d09fa929a95e3df87483f2698e4dbc2"
     }
   ]
 }

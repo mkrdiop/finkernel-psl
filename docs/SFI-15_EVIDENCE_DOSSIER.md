@@ -65,7 +65,7 @@ Pinned baseline: commit `616105908adc58b0b382eea642d797a6a5c18de5`; runtime vers
 | SFI-14 synthetic fixing snapshot | `f90a2f704d14a763e7b5646cea02372c66f2c506e0eebe57d5f0702efb46de27` |
 | SFI-14 TARGET calendar bundle | `54b835153761d4c3b98eeb01d3cfd9f63d0bb3565b0dcf70f09de46fb1574033` |
 
-The test module verifies every manifest digest against the repository artifact bytes before using the fixture for determinism checks.
+The manifest hashes are calculated from Git-stored LF-normalized bytes. The test normalizes CRLF working copies to LF before verification, keeping the integrity check stable across Windows and Linux.
 
 ## 5. Test coverage and behavioral evidence
 
@@ -133,7 +133,7 @@ The branch `m2/sfi-15-determinism-replay-regression` was pushed to GitHub after 
 
 ## 9. Residual risks and review observations
 
-1. **Hosted Actions still pending.** Local Windows execution passes all three Python versions, but the Ubuntu GitHub Actions matrix remains unobserved.
+1. **Hosted Actions verification.** The first Ubuntu run exposed a platform-dependent line-ending mismatch in the new manifest integrity test. The manifest and test are being corrected to hash Git-normalized LF bytes; the next hosted run will verify the correction.
 2. **Idempotency scope is in-process reducer execution.** This is not durable replay, cross-run deduplication or persistence. No such capability is claimed.
 3. **Collision behavior is fail-closed.** A collision transitions the run to `FAILED`, appends a collision trace record and stops processing. The reducer does not attempt recovery.
 4. **Legacy SFI-31 test remains excluded.** The repository CI workflow does not include `tests/runtime/test_execution_runtime.py`; this SFI-15 work does not resolve that separate issue.

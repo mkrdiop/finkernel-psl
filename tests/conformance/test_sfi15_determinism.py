@@ -68,6 +68,8 @@ def test_pinned_input_manifest_matches_repository_artifacts():
 
     for artifact in manifest["artifacts"]:
         content = (ROOT / artifact["path"]).read_bytes()
+        # Git stores text artifacts with LF; normalize Windows checkouts before hashing.
+        content = content.replace(b"\r\n", b"\n")
         assert sha256(content).hexdigest() == artifact["sha256"], artifact["path"]
 
 
