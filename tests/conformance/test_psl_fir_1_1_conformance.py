@@ -39,7 +39,7 @@ def test_all_versioned_1_1_schemas_are_valid_and_fixtures_conform():
     fir = json.loads(FIR_FIXTURE.read_text(encoding="utf-8"))
     fir_schema = json.loads(SCHEMA_PATHS[1].read_text(encoding="utf-8"))
     Draft202012Validator(fir_schema).validate(fir)
-    typed = FIR11Contract.model_validate(fir)
+    typed = FIR11Contract.model_validate_json(json.dumps(fir))
     assert typed.fir_version == "1.1"
 
 
