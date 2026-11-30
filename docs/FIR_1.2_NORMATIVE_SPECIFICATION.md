@@ -243,19 +243,23 @@ FIR/1.2 records MUST use FIR-C14N/1.2. FIR-C14N/1.1 MUST remain unchanged and MU
 
 ### 9.2 Canonical JSON profile
 
-Canonical record bytes MUST be UTF-8 JSON with:
-- object keys sorted lexicographically by Unicode code point;
-- no insignificant whitespace;
-- strings encoded using deterministic JSON escaping;
-- arrays preserved in declared semantic order;
-- unordered collections sorted by a field-specific stable key defined by the record schema;
-- no floating-point, NaN or Infinity tokens;
-- all rational numerators and denominators represented as strings;
-- all monetary values represented using RationalAmount;
-- absent fields omitted and explicit null preserved as distinct states;
-- timestamps represented in UTC RFC 3339 form with the precision required by the record schema.
+Canonical record bytes MUST follow this FIR-C14N/1.2 JSON profile:
+- encoding is UTF-8 without a byte-order mark;
+- the document is one JSON object with no leading or trailing whitespace and no trailing newline;
+- object keys are sorted lexicographically by Unicode scalar value sequence;
+- duplicate object keys are invalid and MUST be rejected before canonicalization;
+- no insignificant whitespace is emitted;
+- strings are not Unicode-normalized; their original scalar sequence is preserved;
+- quotation mark and reverse solidus are escaped; U+0000 through U+001F are escaped using the shortest permitted JSON escape, using the short escapes for backspace, tab, line feed, form feed and carriage return, and lowercase hexadecimal for other control characters;
+- all other Unicode scalar values are emitted directly as UTF-8; unpaired surrogate code points are invalid;
+- arrays are preserved in declared semantic order; unordered collections are sorted by a field-specific stable key defined by the record schema;
+- no floating-point, NaN or Infinity tokens are permitted;
+- all rational numerators and denominators are represented as strings;
+- all monetary values are represented using RationalAmount;
+- absent fields are omitted and explicit null is preserved as a distinct state;
+- timestamps are represented as strings in UTC RFC 3339 form with the precision required by the record schema.
 
-JSON numeric tokens MAY be used only for schema-defined bounded integers such as precision and schema version. They MUST be base-10 integers with no fractional or exponent notation. Implementations MUST use the exact canonicalization test vectors as the authority for escaping and byte-level behavior.
+JSON numeric tokens MAY be used only for schema-defined bounded integers such as precision and schema version. They MUST be base-10 integers with no fractional part, exponent, leading plus sign or unnecessary leading zero. Their absolute value MUST be no greater than 9,007,199,254,740,991. Boolean and null tokens retain their standard JSON spellings. Implementations MUST use the exact canonicalization test vectors as the authority for byte-level behavior.
 
 ### 9.3 Hash domains
 
