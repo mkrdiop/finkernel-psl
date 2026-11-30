@@ -29,7 +29,8 @@ def calendar():
 
 def event(kind, day, source, payload, seq):
     return build_event(event_kind=kind, contract_hash="b" * 64,
-        effective_date=day, source_reference=source, payload=payload, sequence=seq)
+        effective_date=day, source_reference=source,
+        payload={**payload, "calendar_bundle_hash": calendar().content_hash}, sequence=seq)
 
 
 def run(priority, policy="pay_all"):
