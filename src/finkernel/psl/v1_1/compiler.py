@@ -103,7 +103,7 @@ class PSL11Compiler:
     def _diagnostic_code(error: Any) -> str:
         path = tuple(str(part) for part in error.absolute_path)
         joined = ".".join(path)
-        if joined.endswith("coupon_memory_disposition"):
+        if "coupon_memory_disposition" in path:
             return "PSL11-E-MATURITY-001"
         if "settlement_precision" in path:
             return "PSL11-E-PRECISION-001"
