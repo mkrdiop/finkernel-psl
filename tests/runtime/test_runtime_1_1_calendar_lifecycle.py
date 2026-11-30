@@ -115,12 +115,12 @@ def test_maturity_disposition_is_explicit_and_evidenced(action, expected_obligat
     raw["execution_terms"]["maturity_redemption"]["coupon_memory_disposition"]["action"] = action
     contract, calendar = FIR11Contract.model_validate_json(json.dumps(raw)), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
-    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}})
+    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}}, 0)
     observation = make_event("OBSERVATION_FIXING", "2027-04-15", "obs-1",
         {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"},
-         "accrual_start_date": "2027-01-15", "observation_index": 1})
+         "accrual_start_date": "2027-01-15", "observation_index": 1}, 1)
     maturity = make_event("MATURITY_REDEMPTION", "2032-01-15", "maturity",
-        {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"}})
+        {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"}}, 2147483647)
     result = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
         events=EventStream((initial, observation, maturity)),
         initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}}, calendar_bundle=calendar,
@@ -157,7 +157,7 @@ def test_contract_derived_observation_date_is_enforced():
     initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}})
     wrong = make_event("OBSERVATION_FIXING", "2027-04-16", "obs-1",
         {"performances": {"NKY": "0.8", "SPX": "0.8", "SX5E": "0.8"},
-         "accrual_start_date": "2027-01-15", "observation_index": 1})
+         "accrual_start_date": "2027-01-15", "observation_index": 1}, 1)
     with pytest.raises(LifecycleError, match="contract-derived schedule"):
         reduce_lifecycle(contract=contract, contract_hash="a" * 64,
             events=EventStream((initial, wrong)), initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
