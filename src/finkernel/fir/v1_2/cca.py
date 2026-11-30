@@ -27,13 +27,26 @@ class CompiledContractArtifact:
     def verify(self)->None:
         if self.set_versions!=SET_12 or self.source_language_version!="1.1":raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA must bind PSL/1.1 and complete FIR/1.2 SET")
         if self.schema_version!="FK-CCA/1.2":raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","unsupported CCA schema version")
-        if not all((self.cca_id,self.source_contract_hash,self.compiled_contract_hash,self.compiler_name,self.compiler_version,self.compiler_build)):
-            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA identity, compiler metadata and hashes are required")
+        if not all((self.cca_id,self.source_contract_id,self.source_contract_hash,self.compiled_contract_id,
+                    self.compiled_contract_hash,self.compiler_name,self.compiler_version,self.compiler_build,
+                    self.calendar_id,self.calendar_version)):
+            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA identity, compiler metadata, calendar and hashes are required")
+        if any(len(value)!=64 or any(ch not in "0123456789abcdef" for ch in value)
+               for value in (self.source_contract_hash,self.compiled_contract_hash)):
+            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA contract hashes must be lowercase SHA-256")
+        if not self.feature_ids or len(set(self.feature_ids))!=len(self.feature_ids):
+            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA feature IDs must be non-empty and unique")
         if set(self.rule_sections)!=REQUIRED_RULE_SECTIONS:raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA must provide all normalized rule sections")
         if self.day_count_convention not in {"ACT/360","ACT/365F"}:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","CCA day-count convention is unsupported")
+        from datetime import date
+        if date.fromisoformat(self.inception_date)>=date.fromisoformat(self.maturity_date):
+            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA inception date must precede maturity date")
         if self.computed_hash()!=self.content_hash:raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA content hash mismatch")
-        if self.notional["currency"]!=self.currency or self.annual_rate["currency"]!=self.currency:
+        notional=RationalAmount.parse(self.notional);rate=RationalAmount.parse(self.annual_rate)
+        if notional.currency!=self.currency or rate.currency!=self.currency:
             raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA exact monetary/rate inputs must carry declared product currency")
+        if notional.as_fraction()<=0 or rate.as_fraction()<0:
+            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA notional must be positive and annual rate non-negative")
     @classmethod
     def from_psl11_contract(cls,contract:Any,*,calendar_id:str,calendar_version:str,
                             compiler_name:str,compiler_version:str,compiler_build:str)->"CompiledContractArtifact":
