@@ -1,6 +1,6 @@
 # IP-03 — FK-RUNTIME/1.1 Implementation Record
 
-**Status:** IN PROGRESS — calendar-backed schedule, event dispatch, lifecycle reduction and focused tests implemented; final CI verification pending  
+**Status:** IMPLEMENTATION INCREMENT VERIFIED — calendar-backed schedule, event dispatch, lifecycle reduction and focused tests pass; formal IP-03 closure still subject to remaining release/conformance review  
 **Branch:** `psl-1.1/ip-03-runtime`  
 **Frozen PSL 1.0 / FIR 1.0 baseline:** `4137f31f13655d89a722c2213227daae44f2a42b`
 
@@ -51,7 +51,7 @@ A GitHub compare against frozen baseline commit `4137f31f13655d89a722c2213227daa
 
 ## 5. Remaining verification / boundaries
 
-- Final all-green CI on the latest branch head is still required; previous failed runs exposed a stale test import, which was corrected by moving the calendar test to the versioned scheduler calendar API. Do not count those failed runs as acceptance.
+- Final CI passed on commit `6af2d55f9c9f4038f6cce574cb46600ba0e324a9` across Python 3.10, 3.11 and 3.12: [GitHub Actions run #46455013421](https://github.com/mkrdiop/finkernel-psl/actions/runs/46455013421). Earlier failed runs were diagnostic iterations; they are superseded by this green matrix.
 - Review the complete three-version matrix after the latest test additions and resolve any further failures before declaring IP-03 complete.
 - Principal obligations are immutable runtime-level records with provenance; FIR 1.1's frozen typed payment-obligation record remains specifically coupon-memory sourced. Extending FIR's typed record taxonomy would require a separately governed FIR version change and is not silently introduced here.
 - No durable external persistence adapter or actual settlement execution is introduced; callers must persist returned immutable runtime state and obligations in their authorized storage layer.
