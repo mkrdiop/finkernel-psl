@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .core import (
     FAMILY_PRIORITY, CompiledContractArtifact, FIR12Error, canonical_bytes,
@@ -127,7 +128,7 @@ def load_execution_artifacts(
     ordering = _read_json(ordering_policy_path, "ordering_policy")
     cca = _read_json(cca_path, "compiled_contract_artifact")
 
-    profile_digest = validate_profile(profile)
+    validate_profile(profile)
     registry_digest = _verify_domain_artifact(
         registry, "currency_registry_hash", REGISTRY_DOMAIN, "currency_registry"
     )
@@ -173,12 +174,24 @@ def load_execution_artifacts(
     if required_calendar - set(calendar):
         fail("INVALID_PROFILE", "PROFILE", "calendar_snapshot_schema_invalid")
     _iso_date(calendar["publication_date"], "calendar.publication_date")
+    if not isinstance(calendar["timezone"], str) or not calendar["timezone"]:
+        fail("INVALID_PROFILE", "PROFILE", "calendar_timezone_missing")
+    try:
+        ZoneInfo(calendar["timezone"])
+    except (ZoneInfoNotFoundError, ValueError):
+        fail("INVALID_PROFILE", "PROFILE", "calendar_timezone_unknown")
+    weekends = calendar["weekend_days"]
+    if (not isinstance(weekends, list) or len(weekends) != len(set(weekends))
+            or any(not isinstance(day, int) or isinstance(day, bool) or not 0 <= day <= 6 for day in weekends)):
+        fail("INVALID_PROFILE", "PROFILE", "calendar_weekend_definition_invalid")
     for field in ("holiday_dates", "exceptional_working_days"):
         values = calendar[field]
         if not isinstance(values, list) or len(values) != len(set(values)):
             fail("INVALID_PROFILE", "PROFILE", "calendar_date_list_invalid", field)
         for index, item in enumerate(values):
             _iso_date(item, f"calendar.{field}[{index}]")
+        if values != sorted(values):
+            fail("INVALID_PROFILE", "PROFILE", "calendar_dates_must_be_sorted", field)
     if (profile["calendar_id"] != calendar["calendar_id"]
             or profile["calendar_version"] != calendar["version"]
             or profile["calendar_hash"] != calendar_digest):
@@ -193,7 +206,7 @@ def load_execution_artifacts(
         fail("INVALID_PROFILE", "PROFILE", "ordering_policy_schema_invalid")
     if ordering["family_priority"] != FAMILY_PRIORITY:
         fail("INVALID_PROFILE", "PROFILE", "ordering_policy_family_priority_mismatch")
-    if tuple(ordering["ordering_keys"]) != ORDER_KEYS:
+    if not isinstance(ordering["ordering_keys"], list) or tuple(ordering["ordering_keys"]) != ORDER_KEYS:
         fail("INVALID_PROFILE", "PROFILE", "ordering_policy_key_sequence_mismatch")
     if (profile["ordering_policy_id"] != ordering["policy_id"]
             or profile.get("ordering_policy_version") != ordering["version"]
