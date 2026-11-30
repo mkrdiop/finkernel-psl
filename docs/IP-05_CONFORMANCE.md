@@ -2,7 +2,7 @@
 
 **Status:** implementation and hosted CI evidence complete; awaiting explicit Project Owner acceptance  
 **Branch:** `psl-1.1/ip-05-phoenix-fixture`  
-**Baseline:** IP-04 accepted; final branch head `7b317c2f0540c54e92666691efd19040c457b87c`; 5 commits ahead and 0 behind `3dc7bb34a0ac0592b82717436a7f708845f18bb4`  
+**Baseline:** IP-04 accepted; tested implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`; evidence dossier commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588`; 6 commits ahead and 0 behind `3dc7bb34a0ac0592b82717436a7f708845f18bb4`  
 **Scope:** integrated Phoenix reference scenarios for PSL 1.1 / FIR 1.1 / FK-RUNTIME 1.1
 
 ## 1. Scope and boundaries
@@ -70,14 +70,14 @@ Additional per-job test summaries from the hosted logs:
 
 ## 5. Verification conclusion and remaining boundary
 
-The IP-05 integrated Phoenix suite and the full CI matrix are verified on the final branch head. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The evidence supports technical completion of the IP-05 work package; it does **not** constitute formal Project Owner acceptance of IP-05.
+The IP-05 integrated Phoenix suite and full CI matrix are verified against implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`. The subsequent dossier-only commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588` changes no source or test files. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The evidence supports technical completion of the IP-05 work package; it does **not** constitute formal Project Owner acceptance of IP-05.
 
 Evidence checklist:
 1. Exact workflow run URL, run ID, branch and final commit SHA recorded.
 2. Python 3.10, 3.11 and 3.12 job IDs and terminal conclusions recorded.
 3. Initial failure, root cause, corrective commit and successful rerun recorded.
 4. Final verified run head SHA matches the final IP-05 corrective commit.
-5. Baseline compare confirms 5 commits ahead, 0 behind IP-04 acceptance commit; the IP-05 delta adds only the integrated test module and this evidence dossier.
+5. Baseline compare confirms 6 commits ahead, 0 behind IP-04 acceptance commit; the IP-05 delta adds only the integrated test module and this evidence dossier.
 6. PSL/FIR 1.0 protected assets remain outside the IP-05 change delta.
 
 ## 6. Acceptance boundary
