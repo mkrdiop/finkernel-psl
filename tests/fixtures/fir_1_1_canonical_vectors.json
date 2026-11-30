@@ -58,5 +58,10 @@
       "name": "unordered-source-event-identifiers",
       "canonical_json": "[\"evt-001\",\"evt-002\"]"
     }
-  ]
+  ],
+  "configuration": {
+    "hash_domain": "FINKERNEL\\0FIR/1.1\\0CONFIGURATION\\0",
+    "canonical_json": "{\"calendar_data_version\":\"2027a\",\"valuation_profile\":\"official-close\"}",
+    "sha256": "b398049bb0aca177776f323966ed187663f322b1accba59e833603f2b87884d2"
+  }
 }
