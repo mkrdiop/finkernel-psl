@@ -30,7 +30,7 @@ FIR/1.2 is implemented in the new `finkernel.v12` package. The existing PSL/FIR 
 
 **Supported PSL/1.1 subset is deliberately constrained:** exactly one coupon component with coupon memory disabled; exactly one capital-protection component; at most one autocall; worst-of reference aggregation; price-over-initial performance; local-currency only; aligned product/notional/settlement/underlying currencies; identical observation and settlement calendars; ACT/360 or ACT/365F; autocall and maturity coupon-memory dispositions set to forfeit. Coupon-memory accumulation, FX conversion/quanto, cross-currency contracts, multiple coupon/autocall/capital components and other aggregations fail closed. Coupon eligibility and autocall trigger evaluation remain upstream event facts; runtime validates their CCA feature bindings and the resulting exact amounts but does not pretend to be a market-data/pricing engine.
 
-## 3. Materialized corpus identity
+## 4. Materialized corpus identity
 
 - Fixture bundle SHA-256: `086a2af7c89a51b441e73bbb19bf0c05253a6311e9fdb106e81bc4063304f2b8`
 - Manifest domain-separated hash: `55b3015c2a7671641d295ea45ab113bcdc3d6a90a06844a6766a88d6d561f67a`
@@ -38,11 +38,11 @@ FIR/1.2 is implemented in the new `finkernel.v12` package. The existing PSL/FIR 
 - Materialization status: complete
 - Conformance status: NOT RUN; no vector is reported as passing
 
-## 4. Runtime capability and deliberate limits
+## 5. Runtime capability and deliberate limits
 
 The runtime is a side-effect-free logical reducer. It validates SET/profile/CCA bindings, validates and orders events, computes exact accrual components, records observation/coupon/autocall/correction/control transitions, verifies coupon amounts against exact accrual, verifies autocall redemption against its explicit principal fraction, and verifies maturity principal against exact worst-of performance and barrier rules. Obligations are quantized once and checked against their exact/settlement/difference triad and source-event provenance.
 
-The runtime deliberately does not invent product economics. Coupon eligibility, autocall decisions and principal trigger facts arrive as validated result/trigger events tied to CCA feature identifiers. The principal path requires an explicit `principal_reference` in CCA normalized rules. Unsupported features fail closed.
+The runtime deliberately does not invent product economics. Coupon eligibility and autocall trigger decisions arrive as result events tied to CCA feature identifiers; their upstream decision authority is not cryptographically authenticated by this adapter. The runtime verifies coupon accrual amounts, autocall redemption fractions and the maturity worst-of/barrier formula. The calendar snapshot is hash-verified and loaded, but business-day date adjustment is not yet performed by this reducer. Unsupported features fail closed.
 
 The following work remains before claiming a complete executable PSL 1.1 to FIR 1.2 product runtime:
 
@@ -53,7 +53,7 @@ The following work remains before claiming a complete executable PSL 1.1 to FIR 
 
 No external persistence, payment rail, transfer or settlement execution is implemented.
 
-## 5. Verification and authorization boundaries
+## 6. Verification and authorization boundaries
 
 No test module was added and no test, property, integration, regression or cross-version conformance command was executed. The separate test design is recorded in `docs/FIR_1.2_INTEGRATION_TEST_PLAN.md`. The materializer script was added but has not been run in the repository environment. The adapter, artifact loader and runtime integration have not been executed. Therefore syntax/runtime correctness and golden-vector agreement remain unverified; the recorded digests are materialized reference artifacts, not evidence that the implementation passes them.
 
