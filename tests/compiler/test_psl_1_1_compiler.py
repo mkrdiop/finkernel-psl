@@ -1,10 +1,16 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from finkernel.psl.compiler.compiler import PSLCompiler
 from finkernel.psl.v1_1 import PSL11Compiler
-from finkernel.psl.v1_1.ast import PSL11DocumentAST
+from finkernel.psl.v1_1.ast import (
+    AutocallAST,
+    CapitalProtectionAST,
+    MemoryCouponAST,
+    PSL11DocumentAST,
+)
 
 
 REPO_ROOT = Path(__file__).parents[2]
@@ -16,20 +22,28 @@ def _source() -> str:
     return FIXTURE.read_text(encoding="utf-8")
 
 
-def test_phoenix_psl_11_compiles_to_typed_immutable_ast():
+def test_phoenix_psl_11_compiles_to_fully_typed_immutable_ast():
     result = PSL11Compiler().compile(_source())
     assert result.success, result.diagnostics
-    assert isinstance(result.document, PSL11DocumentAST)
-    assert result.document.psl_version == "1.1"
-    assert result.document.execution.coupon.settlement_currency == "EUR"
-    assert result.document.execution.coupon.settlement_precision == 2
-    assert result.document.execution.coupon.rounding_mode == "half_even"
-    assert result.document.execution.maturity_redemption.coupon_memory_disposition.action == "pay_all"
-    assert result.document.execution.same_date_priority == (
+    ast = result.document
+    assert isinstance(ast, PSL11DocumentAST)
+    assert ast.psl_version == "1.1"
+    assert ast.product.name == "Phoenix Autocallable Worst-of"
+    assert ast.contract.maturity_date == date(2032, 1, 15)
+    assert ast.underlyings[0].market_identifier.value == "EU0009658145"
+    assert ast.schedule.observation_schedule.first_observation == date(2027, 4, 15)
+    assert isinstance(ast.payoff_components[0], MemoryCouponAST)
+    assert isinstance(ast.payoff_components[1], AutocallAST)
+    assert isinstance(ast.payoff_components[2], CapitalProtectionAST)
+    assert ast.execution.coupon.settlement_currency == "EUR"
+    assert ast.execution.coupon.settlement_precision == 2
+    assert ast.execution.coupon.rounding_mode == "half_even"
+    assert ast.execution.maturity_redemption.coupon_memory_disposition.action == "pay_all"
+    assert ast.execution.same_date_priority == (
         "coupon", "autocall", "capital_redemption"
     )
-    with pytest.raises(TypeError):
-        result.document.product["name"] = "mutated"
+    with pytest.raises((AttributeError, TypeError)):
+        ast.product.name = "mutated"
 
 
 def test_frozen_phoenix_psl_10_still_compiles_with_original_compiler():
