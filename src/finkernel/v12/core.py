@@ -523,7 +523,6 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
     required = {"profile_id", "profile_schema_version", "SET", "day_count_conventions", "currency_registry_id",
                 "currency_registry_hash", "currency_registry_version", "currency_registry", "calendar_id", "calendar_version",
                 "calendar_hash", "ordering_policy_id", "ordering_policy_version", "ordering_policy_hash", "cca_id", "cca_hash",
-                "supported_feature_ids",
                 "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
                 "resource_limits", "effective_from", "effective_until", "profile_hash"}
     if required - set(profile):
