@@ -26,6 +26,7 @@ class LifecycleState:
     processed_event_hashes:dict[str,str]=field(default_factory=dict)
     producer_sequences:dict[tuple[str,str,str,str],int]=field(default_factory=dict)
     transition_trace:list[dict[str,Any]]=field(default_factory=list)
+    superseded_event_ids:set[str]=field(default_factory=set)
     superseded_record_ids:set[str]=field(default_factory=set)
     superseded_records:list[FIR12Record]=field(default_factory=list)
     superseded_memory_balances:list[CouponMemoryBalance]=field(default_factory=list)
@@ -37,7 +38,8 @@ class LifecycleState:
           "record_hashes":[r.record_hash for r in self.records],"memory_balance_hashes":[r.record_hash for r in self.memory_balances],
           "processed_event_hashes":dict(sorted(self.processed_event_hashes.items())),
           "producer_sequences":{"|".join(k):v for k,v in sorted(self.producer_sequences.items())},
-          "transition_trace":self.transition_trace,"superseded_record_ids":sorted(self.superseded_record_ids),
+          "transition_trace":self.transition_trace,"superseded_event_ids":sorted(self.superseded_event_ids),
+          "superseded_record_ids":sorted(self.superseded_record_ids),
           "superseded_record_hashes":[r.record_hash for r in self.superseded_records],
           "superseded_memory_hashes":[r.record_hash for r in self.superseded_memory_balances],
           "provenance_graph_hash":self.provenance_graph.content_hash,"provenance_graph":self.provenance_graph.to_dict()}
@@ -95,11 +97,26 @@ class FIR12Runtime:
         group_policy=self.cca.rule_sections["observation_schedule"].get("same_observation_group_policy")
         ordered,next_sequences,_seen=validate_and_order_events(incoming,state.producer_sequences,state.processed_event_hashes,group_policy)
         for event in ordered:self._validate_binding(event)
+        ordered_ids={event.event_id for event in ordered}
+        superseded_targets=set()
+        for correction in (event for event in ordered if event.event_type=="CORRECTION"):
+            target=correction.payload["target_event_id"]
+            if target in state.processed_event_hashes and target not in ordered_ids:
+                raise FIR12Error("REPLAY_REQUIRED","RUNTIME","correction targets previously reduced history; replay the complete event history")
+            if target not in ordered_ids and target not in state.processed_event_hashes:
+                raise FIR12Error("CORRECTION_TARGET_NOT_FOUND","RUNTIME","correction target is absent from batch and processed history")
+            if correction.payload["action"]=="SUPERSEDE":
+                replacement=correction.payload["replacement_event_id"]
+                if replacement not in ordered_ids and replacement not in state.processed_event_hashes:
+                    raise FIR12Error("CORRECTION_REPLACEMENT_NOT_FOUND","RUNTIME","replacement event is absent from batch and processed history")
+                superseded_targets.add(target)
         working=deepcopy(state);self._seed_provenance(working)
         try:
             for event in ordered:
                 record_count=len(working.records);memory_count=len(working.memory_balances)
-                self._apply(working,event)
+                if event.event_id in superseded_targets:
+                    working.transition_trace.append({"event_id":event.event_id,"transition":"SUPERSEDED_EVENT_IGNORED"})
+                else:self._apply(working,event)
                 self._add_event_provenance(working,event,record_count,memory_count)
                 working.processed_event_hashes[event.event_id]=event.event_hash
             working.producer_sequences=next_sequences
@@ -298,6 +315,13 @@ class FIR12Runtime:
             state.status="MATURED";state.transition_trace.append({"event_id":event.event_id,"transition":"MATURED","record_id":principal.record_id})
         elif event.event_type=="CORRECTION":
             if p["target_event_id"] not in state.processed_event_hashes:raise FIR12Error("CORRECTION_TARGET_NOT_FOUND","RUNTIME","correction target not in reduced history")
+            if p["action"]=="SUPERSEDE":
+                if p["replacement_event_id"] not in state.processed_event_hashes:raise FIR12Error("CORRECTION_REPLACEMENT_NOT_FOUND","RUNTIME","replacement event was not reduced")
+                state.superseded_event_ids.add(p["target_event_id"])
+            elif p["action"]=="REVERSE":
+                reference=p["reversal_reference"]
+                if reference not in state.processed_event_hashes and not any(r.record_id==reference for r in state.records):
+                    raise FIR12Error("CORRECTION_TARGET_NOT_FOUND","RUNTIME","reversal reference is not a known event or lifecycle record")
             state.transition_trace.append({"event_id":event.event_id,"transition":"CORRECTION_RECORDED","action":p["action"],"target_event_id":p["target_event_id"]})
         elif event.event_type in {"STREAM_RESET","REPLAY_CONTROL"}:
             state.transition_trace.append({"event_id":event.event_id,"transition":event.event_type})
