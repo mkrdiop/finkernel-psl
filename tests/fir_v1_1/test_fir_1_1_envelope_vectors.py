@@ -109,7 +109,7 @@ def test_document_envelope_schema_and_typed_model_validate():
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema).validate(envelope)
     Draft202012Validator(json.loads(CONTRACT_SCHEMA.read_text(encoding="utf-8"))).validate(envelope["contract"])
-    typed = FIR11DocumentEnvelope.model_validate(envelope)
+    typed = FIR11DocumentEnvelope.model_validate_json(json.dumps(envelope))
     assert typed.contract_hash == compute_contract_hash(contract)
     assert typed.configuration_hash == compute_configuration_hash(configuration)
 
@@ -154,7 +154,7 @@ def test_contract_and_all_lifecycle_hashes_match_immutable_golden_vectors():
     assert len(vectors["lifecycle_records"]) == 4
     for record, vector in zip(records, vectors["lifecycle_records"], strict=True):
         Draft202012Validator(schema).validate(record)
-        adapter.validate_python(record)
+        adapter.validate_json(json.dumps(record))
         assert canonical_json(record) == vector["canonical_json"]
         domain = vector["hash_domain"].split("\\0")[-2]
         assert compute_record_hash(record, domain) == vector["sha256"]
@@ -164,7 +164,7 @@ def test_lifecycle_provenance_hash_and_identity_mismatches_fail_closed():
     record = copy.deepcopy(lifecycle_records()[0])
     record["provenance"]["contract_hash"] = "c" * 64
     with pytest.raises(ValidationError):
-        adapter.validate_python(record)
+        adapter.validate_json(json.dumps(record))
     record = copy.deepcopy(lifecycle_records()[0])
     record["provenance"]["source_event_hash"] = "not-a-hash"
     with pytest.raises(ValidationError):
