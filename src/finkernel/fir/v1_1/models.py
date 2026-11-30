@@ -49,7 +49,13 @@ class FIR11Underlying(FIR11Node):
 
 class FIR11Reference(FIR11Node):
     aggregation: Literal["WORST_OF", "BEST_OF"]
-    underlyings: Tuple[str, ...]
+    underlyings: Tuple[str, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def unique_underlyings(self):
+        if len(set(self.underlyings)) != len(self.underlyings):
+            raise ValueError("reference underlyings must be unique")
+        return self
 
 class FIR11ObservationSchedule(FIR11Node):
     frequency: Literal["monthly", "quarterly", "semi_annual", "annual"]
@@ -68,9 +74,10 @@ class FIR11CouponMemorySettings(FIR11Node):
 
     @model_validator(mode="after")
     def validate_memory_policy(self):
+        is_set = "unpaid_coupon" in self.model_fields_set
         if self.enabled and self.unpaid_coupon != "accumulate":
             raise ValueError("enabled coupon memory requires unpaid_coupon='accumulate'")
-        if not self.enabled and self.unpaid_coupon is not None:
+        if not self.enabled and is_set:
             raise ValueError("disabled coupon memory must omit unpaid_coupon")
         return self
 
@@ -143,7 +150,14 @@ class FIR11MaturityRedemption(FIR11Node):
 class FIR11ExecutionTerms(FIR11Node):
     performance: FIR11Performance
     coupon: FIR11CouponTerms
-    same_date_priority: Tuple[Literal["coupon", "autocall", "capital_redemption"], ...]
+    same_date_priority: Tuple[Literal["coupon", "autocall", "capital_redemption"], ...] = Field(min_length=3, max_length=3)
+
+    @model_validator(mode="after")
+    def unique_priority(self):
+        if len(set(self.same_date_priority)) != len(self.same_date_priority):
+            raise ValueError("same_date_priority entries must be unique")
+        return self
+
     autocall_redemption: FIR11AutocallRedemption
     maturity_redemption: FIR11MaturityRedemption
     settlement_calendar: Literal["TARGET", "NYSE", "TOKYO", "LONDON"]
@@ -153,10 +167,10 @@ class FIR11Contract(FIR11Node):
     fir_version: Literal["1.1"]
     product: FIR11Product
     terms: FIR11Terms
-    underlyings: Tuple[FIR11Underlying, ...]
+    underlyings: Tuple[FIR11Underlying, ...] = Field(min_length=1)
     reference: FIR11Reference
     observation_schedule: FIR11ObservationSchedule
-    components: Tuple[FIR11Component, ...]
+    components: Tuple[FIR11Component, ...] = Field(min_length=1)
     execution_terms: FIR11ExecutionTerms
 
 class FIR11RecordProvenance(FIR11Node):
@@ -180,15 +194,21 @@ class FIR11CouponMemoryBalance(FIR11Node):
     currency: Currency
     exact_amount: DecimalString
     as_of: str
-    source_event_ids: Tuple[str, ...]
+    source_event_ids: Tuple[str, ...] = Field(min_length=1)
     provenance: FIR11RecordProvenance
+
+    @model_validator(mode="after")
+    def unique_source_events(self):
+        if len(set(self.source_event_ids)) != len(self.source_event_ids):
+            raise ValueError("source_event_ids must be unique")
+        return self
 
 class FIR11PaymentObligation(FIR11Node):
     record_type: Literal["payment_obligation"]
     obligation_id: UUIDString
     product_id: str
     contract_hash: Sha256
-    source_memory_balance_ids: Tuple[UUIDString, ...]
+    source_memory_balance_ids: Tuple[UUIDString, ...] = Field(min_length=1)
     exact_amount: DecimalString
     settlement_amount: DecimalString
     settlement_currency: Currency
@@ -198,6 +218,12 @@ class FIR11PaymentObligation(FIR11Node):
     created_at: str
     due_date: str
     provenance: FIR11RecordProvenance
+
+    @model_validator(mode="after")
+    def unique_source_balances(self):
+        if len(set(self.source_memory_balance_ids)) != len(self.source_memory_balance_ids):
+            raise ValueError("source_memory_balance_ids must be unique")
+        return self
 
 class FIR11SettlementEvidence(FIR11Node):
     record_type: Literal["settlement_evidence"]
@@ -223,5 +249,11 @@ class FIR11MaturityDispositionEvidence(FIR11Node):
     payment_obligation_ids: Tuple[UUIDString, ...]
     forfeited_amount: DecimalString
     provenance: FIR11RecordProvenance
+
+    @model_validator(mode="after")
+    def unique_obligations(self):
+        if len(set(self.payment_obligation_ids)) != len(self.payment_obligation_ids):
+            raise ValueError("payment_obligation_ids must be unique")
+        return self
 
 FIR11LifecycleRecord = Annotated[Union[FIR11CouponMemoryBalance, FIR11PaymentObligation, FIR11SettlementEvidence, FIR11MaturityDispositionEvidence], Field(discriminator="record_type")]
