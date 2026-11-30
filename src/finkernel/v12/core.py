@@ -108,8 +108,12 @@ class RationalAmount:
         sign = -1 if value.startswith("-") else 1
         raw = value[1:] if sign < 0 else value
         whole, dot, fraction = raw.partition(".")
+        if len(whole) + len(fraction) > HARD_LIMITS["numerator_digits"]:
+            fail("RESOURCE_LIMIT_EXCEEDED", "FIR", "decimal_source_digit_limit")
         scale = 10 ** len(fraction) if dot else 1
         numerator = sign * (int(whole) * scale + (int(fraction) if fraction else 0))
+        if sign < 0 and numerator == 0:
+            fail("INVALID_RATIONAL_FORMAT", "FIR", "negative_zero_is_invalid")
         divisor = gcd(abs(numerator), scale)
         return cls(str(numerator // divisor), str(scale // divisor), currency)
 
