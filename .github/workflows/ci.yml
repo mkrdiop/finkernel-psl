@@ -51,3 +51,5 @@ jobs:
         run: pytest -q tests/runtime/test_scheduler.py tests/runtime/test_scheduler_vectors.py
       - name: Run production SFI-13 lifecycle, trace and ledger tests
         run: pytest -q tests/runtime/test_lifecycle.py
+      - name: Run FK-RUNTIME 1.1 calendar, event, lifecycle and replay tests
+        run: pytest -q tests/runtime/test_runtime_1_1_*.py
