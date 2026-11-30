@@ -228,6 +228,6 @@ def load_execution_artifacts(
         currency_registry=_freeze(registry),
         calendar=_freeze(calendar),
         ordering_policy=_freeze(ordering),
-        cca=compiled_artifact(cca),
+        cca=CompiledContractArtifact(_freeze(cca)),
         cca_value=_freeze(cca),
     )
