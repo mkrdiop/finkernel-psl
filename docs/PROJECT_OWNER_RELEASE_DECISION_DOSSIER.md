@@ -1,6 +1,6 @@
 # Project Owner Decision Dossier — PSL 1.1 / FIR 1.1 Controlled Release
 
-**Document status:** DRAFT — submitted for Project Owner decisions  
+**Document status:** D-00 COMPLETED; D-01 CONDITIONALLY APPROVED AND IN EXECUTION  
 **Prepared:** 2026-11-30  
 **Project:** FinKernel  
 **Repository:** `mkrdiop/finkernel-psl`  
@@ -47,8 +47,8 @@ The 107-commit comparison includes the complete versioned 1.1 implementation, te
 1. No external durable persistence adapter has been established by the completed IP work.
 2. No actual external financial settlement execution is implemented or evidenced.
 3. Production operations, observability, SLOs, incident response, support and deployment readiness have not been assessed or accepted.
-4. The normative PSL 1.1 / FIR 1.1 specification approval state must be explicitly confirmed in the project records.
-5. The implementation work-plan record still displays “Proposed — pending Project Owner validation”, despite the separate explicit authorization under which IP-00 through IP-06 were executed. This status inconsistency must be reconciled; it must not be silently overwritten or treated as an approval.
+4. The normative PSL 1.1 / FIR 1.1 specification and the IP-00–IP-06 implementation work plan were explicitly validated by the Project Owner in Linear on 2026-11-30 at 12:57:53 UTC (comment `53856718-8ed5-4130-b09e-35e7c50494d9`).
+5. The separate execution authorization for IP-00 through IP-06 was recorded at 13:00:04 UTC (comment `93754045-18c5-4a54-8ec3-740eb709dfec`). The later IP-06 review comment identified a stale “Proposed — pending Project Owner validation” display in the implementation work-plan record. The authoritative decision history resolves the approval state: the work plan and normative specification are validated; the stale display is a documentation inconsistency and does not reverse those decisions.
 
 **Current recommendation:** treat this as a technically verified, non-production candidate. Do not label it production-ready.
 
@@ -56,7 +56,9 @@ The 107-commit comparison includes the complete versioned 1.1 implementation, te
 
 ### Decision D-00 — Reconcile governing records
 
-**Question:** Authorize a documentary reconciliation of the implementation work-plan validation status and explicit confirmation of the normative specification approval state?
+**Question:** Documentary reconciliation of the implementation work-plan validation status and confirmation of the normative specification approval state.
+
+**Outcome:** COMPLETED — the Project Owner validated both the complete normative specification and implementation work plan in Linear comment `53856718-8ed5-4130-b09e-35e7c50494d9` (2026-11-30 12:57:53 UTC). The separate IP-00–IP-06 execution authorization is recorded in comment `93754045-18c5-4a54-8ec3-740eb709dfec` (13:00:04 UTC). The later IP-06 note about “Proposed — pending validation” is stale display text and is superseded by the explicit validation record. The normative specification is APPROVED v1.0; no further normative approval is outstanding for this candidate.
 
 Scope if approved:
 - inspect the exact work-plan and specification records;
@@ -69,9 +71,9 @@ Not included:
 - approving PSL 1.1 / FIR 1.1 as a release baseline;
 - creating a PR, merging, tagging, publishing, migrating or deploying.
 
-**Project Owner decision:** PENDING  
-**Choice:** APPROVE / REJECT / DEFER  
-**Conditions or notes:** ______________________________________
+**Project Owner decision:** APPROVED — COMPLETED  
+**Date:** 2026-11-30  
+**Evidence:** Linear comments `53856718-8ed5-4130-b09e-35e7c50494d9` and `93754045-18c5-4a54-8ec3-740eb709dfec`; D-00 reconciliation recorded in this dossier.
 
 ### Decision D-01 — Authorize release-candidate preparation
 
@@ -91,9 +93,9 @@ Not included:
 - promoting the default/production baseline;
 - migration, deployment or runtime transition.
 
-**Project Owner decision:** PENDING  
-**Choice:** APPROVE / REJECT / DEFER  
-**Conditions or notes:** ______________________________________
+**Project Owner decision:** APPROVED — CONDITIONAL; condition satisfied by completion of D-00  
+**Date:** 2026-11-30  
+**Conditions:** D-00 must be completed and documented before any D-01 work begins. D-00 is now completed. D-01 scope remains strictly limited to candidate preparation and evidence; no PR, merge, tag, release publication, baseline promotion, migration, deployment or runtime transition.
 
 ### Decision D-02 — Authorize pull-request creation
 
@@ -281,8 +283,8 @@ D-05 publication can be scheduled according to the approved release policy, but 
 
 | Gate | Decision | Date | Conditions / reference |
 |---|---|---|---|
-| D-00 Record reconciliation | PENDING | — | — |
-| D-01 Release-candidate preparation | PENDING | — | — |
+| D-00 Record reconciliation | APPROVED — COMPLETED | 2026-11-30 | Normative specification and implementation work plan validated; stale status display reconciled |
+| D-01 Release-candidate preparation | APPROVED — CONDITIONAL; condition satisfied | 2026-11-30 | D-00 completed; preparation authorized within §3 scope only |
 | D-02 PR creation | PENDING | — | — |
 | D-03 Merge | PENDING | — | — |
 | D-04 Baseline promotion | PENDING | — | — |
@@ -294,8 +296,8 @@ D-05 publication can be scheduled according to the approved release policy, but 
 
 ## 7. Current recommendation to the Project Owner
 
-**Recommended immediate decision:** approve D-00 and D-01 only, with D-01 conditional on completion of D-00.
+**Recorded Project Owner decisions (2026-11-30):** D-00 APPROVED and COMPLETED; D-01 APPROVED CONDITIONALLY, with its condition satisfied by D-00 completion.
 
-This authorizes documentary reconciliation and preparation of a frozen, fully evidenced release candidate. It does not authorize PR creation, merge, baseline promotion, publication, migration, deployment or runtime transition.
+D-01 authorizes preparation of a frozen, fully evidenced release candidate for final Project Owner review. It does not authorize PR creation, merge, baseline promotion, publication, migration, deployment or runtime transition.
 
-All other gates remain pending or not presented. No action beyond the specifically approved gate may be performed without a new explicit Project Owner decision.
+All other gates remain pending or not presented. No action beyond D-01's bounded preparation scope may be performed without a new explicit Project Owner decision.
