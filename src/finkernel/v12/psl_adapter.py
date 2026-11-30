@@ -95,6 +95,8 @@ def compile_psl11_to_cca(
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: exactly one capital-protection component and at most one autocall component are required")
     if ast.reference.aggregation.lower() != "worst_of":
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: only worst_of reference aggregation is supported")
+    if tuple(ast.execution.same_date_priority) != ("coupon", "autocall", "capital_redemption"):
+        raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: same-date priority must match FK-EVENT/1.2 family order")
     coupon = coupon_components[0]
     if coupon.memory.enabled:
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: coupon memory accumulation is not implemented in FK-RUNTIME/1.2")
