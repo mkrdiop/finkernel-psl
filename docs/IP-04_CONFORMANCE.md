@@ -71,13 +71,16 @@ Evidence: https://github.com/mkrdiop/finkernel-psl/actions/runs/46455337362
 
 ## 5. Frozen baseline compare
 
-A fresh GitHub compare of the parent IP-03 head `0fd948c465f97f75b08dc82d6aa9af98ecf4510c` against frozen baseline `4137f31f13655d89a722c2213227daae44f2a42b` reported:
-- 89 commits ahead;
+A fresh GitHub compare of the current IP-04 branch `psl-1.1/ip-04-conformance` against frozen baseline `4137f31f13655d89a722c2213227daae44f2a42b` reported:
+- 93 commits ahead;
 - 0 commits behind;
-- no modified/deleted existing PSL 1.0 or FIR 1.0 schema, source, canonicalization, hashing, golden-vector or conformance file in the changed-file inventory;
-- 1.1 implementation assets were separate additions; CI workflow and project metadata were the only shared configuration changes.
+- all changed PSL/FIR/runtime implementation files are versioned 1.1 additions;
+- the only modified existing paths are `.github/workflows/ci.yml` and `pyproject.toml`;
+- no existing PSL 1.0 / FIR 1.0 schema, source, conformance, fixture or golden-vector file is modified or deleted in the compare inventory.
 
-The IP-04 executable integrity gate extends this check to the current IP-04 head. The final branch compare and test result must be recorded after the branch-specific workflow finishes.
+Compare endpoint evidence: https://github.com/mkrdiop/finkernel-psl/compare/4137f31f13655d89a722c2213227daae44f2a42b...psl-1.1/ip-04-conformance
+
+The branch is 0 commits behind the frozen baseline. The executable CI assertion independently enforces the same protected-path invariant.
 
 ## 6. Preserved boundaries and exclusions
 
@@ -98,4 +101,5 @@ The IP-04 executable integrity gate extends this check to the current IP-04 head
 - [ ] IP-04 Python 3.11 hosted CI green.
 - [ ] IP-04 Python 3.12 hosted CI green.
 - [ ] IP-04 baseline-isolation test passes in all three jobs.
-- [ ] Final IP-04 branch compare and hosted run URL/commit recorded.
+- [x] Final IP-04 branch compare: 93 commits ahead, 0 behind; no existing PSL/FIR 1.0 artifact modified/deleted.
+- [ ] IP-04 hosted run URL/commit and all three job conclusions recorded.
