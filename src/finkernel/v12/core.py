@@ -51,18 +51,18 @@ POSITIVE_INTEGER_RE = re.compile(r"[1-9][0-9]*\Z")
 CURRENCY_RE = re.compile(r"[A-Z]{3}\Z")
 
 
-@dataclass(frozen=True)
 class FIR12Error(ValueError):
-    code: str
-    layer: str
-    message_key: str
-    field_path: str | None = None
-    retryability: str = "AFTER_INPUT_CHANGE"
-    context: Mapping[str, Any] | None = None
-    state_committed: bool = False
-
-    def __str__(self) -> str:
-        return f"{self.code}: {self.message_key}"
+    def __init__(self, code: str, layer: str, message_key: str,
+                 field_path: str | None = None, retryability: str = "AFTER_INPUT_CHANGE",
+                 context: Mapping[str, Any] | None = None, state_committed: bool = False):
+        self.code = code
+        self.layer = layer
+        self.message_key = message_key
+        self.field_path = field_path
+        self.retryability = retryability
+        self.context = context
+        self.state_committed = state_committed
+        super().__init__(f"{code}: {message_key}")
 
 
 def fail(code: str, layer: str, message_key: str, field_path: str | None = None,
@@ -151,10 +151,29 @@ def from_fraction(value: Fraction, currency: str) -> RationalAmount:
     return RationalAmount(str(n), str(d), currency)
 
 
-def accrue(notional: RationalAmount, annual_rate: RationalAmount, start: str,
+@dataclass(frozen=True)
+class ExactRatio:
+    numerator: str
+    denominator: str
+
+    def __post_init__(self) -> None:
+        n = _check_integer_string(self.numerator, False, "ratio.numerator")
+        d = _check_integer_string(self.denominator, True, "ratio.denominator")
+        if gcd(abs(n), d) != 1:
+            fail("NON_NORMALIZED_RATIONAL", "FIR", "ratio_must_be_reduced")
+
+    @property
+    def fraction(self) -> Fraction:
+        return Fraction(int(self.numerator), int(self.denominator))
+
+    @classmethod
+    def from_decimal(cls, value: str) -> "ExactRatio":
+        amount = RationalAmount.from_decimal(value, "RAT")
+        return cls(amount.numerator, amount.denominator)
+
+
+def accrue(notional: RationalAmount, annual_rate: ExactRatio, start: str,
            end: str, convention: str) -> RationalAmount:
-    if notional.currency == "" or annual_rate.currency != notional.currency:
-        fail("CURRENCY_MISMATCH", "FIR", "accrual_currency_mismatch")
     if convention not in {"ACT/360", "ACT/365F"}:
         fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "FIR", "unsupported_day_count")
     try:
@@ -432,9 +451,10 @@ def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
 
 def validate_profile(profile: Mapping[str, Any]) -> str:
     required = {"profile_id", "profile_schema_version", "SET", "currency_registry_id",
-                "currency_registry_hash", "calendar_id", "calendar_hash", "ordering_policy_id",
-                "ordering_policy_hash", "settlement_precision", "rounding_modes",
-                "effective_from", "effective_until", "profile_hash"}
+                "currency_registry_hash", "currency_registry", "calendar_id", "calendar_version",
+                "calendar_hash", "ordering_policy_id", "ordering_policy_hash", "cca_id", "cca_hash",
+                "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
+                "resource_limits", "effective_from", "effective_until", "profile_hash"}
     if required - set(profile):
         fail("INVALID_PROFILE", "PROFILE", "profile_fields_missing")
     if tuple(profile["SET"]) != SET:
@@ -446,7 +466,19 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
         fail("INVALID_PROFILE", "PROFILE", "profile_precision_invalid")
     if not set(profile["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}:
         fail("INVALID_PROFILE", "PROFILE", "profile_rounding_mode_invalid")
+    if profile["rounding_mode"] not in profile["rounding_modes"]:
+        fail("INVALID_PROFILE", "PROFILE", "default_rounding_mode_not_permitted")
+    for key, value in profile["resource_limits"].items():
+        if key not in HARD_LIMITS or not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > HARD_LIMITS[key]:
+            fail("INVALID_PROFILE", "PROFILE", "resource_limit_exceeds_hard_limit", key)
     return actual
+
+
+def _required_created_at(value: str | None) -> str:
+    if value is None:
+        fail("INVALID_OBLIGATION_AMOUNT", "PROVENANCE", "created_at_must_be_supplied_for_determinism")
+    _utc_timestamp(value, "created_at")
+    return value
 
 
 def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
@@ -485,7 +517,7 @@ def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
         "execution_profile_id": profile["profile_id"], "execution_profile_hash": profile["profile_hash"],
         "SET": list(SET), "source_event_refs": list(source_event_refs),
         "source_balance_ref": source_balance_ref, "lifecycle_cause": lifecycle_cause,
-        "created_at": created_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "created_at": _required_created_at(created_at),
         "predecessor_refs": [], "provenance_root": record_id,
     }
     if kind == "PrincipalPaymentObligation":
@@ -517,8 +549,10 @@ class CompiledContractArtifact:
             fail("UNSUPPORTED_VERSION_TUPLE", "RUNTIME", "unsupported_source_language")
         if not verify_cca(self.value):
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_hash_verification_failed")
-        if self.value["calendar_id"] != profile["calendar_id"]:
+        if self.value["calendar_id"] != profile["calendar_id"] or self.value["calendar_version"] != profile["calendar_version"]:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_calendar_mismatch")
+        if self.value["compiled_contract_hash"] != profile["cca_hash"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_profile_hash_mismatch")
         if self.value["currency"] not in profile.get("currency_registry", {}):
             fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
         if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"}:
@@ -560,7 +594,17 @@ class FIR12Runtime:
         for event in events:
             if event.get("contract_id") != self._contract_id(cca.value) or event.get("contract_content_hash") != cca.value["source_contract_hash"]:
                 fail("CONTRACT_HASH_MISMATCH", "EVENT", "event_contract_binding_mismatch")
-        ordered = order_events(events, profile["profile_id"], pinned_hash)
+        effective_from = _utc_timestamp(profile["effective_from"], "effective_from")
+        effective_until = _utc_timestamp(profile["effective_until"], "effective_until")
+        if effective_until <= effective_from:
+            fail("INVALID_PROFILE", "PROFILE", "invalid_profile_effective_interval")
+        for event in events:
+            event_time = _utc_timestamp(event.get("event_time"), "event_time")
+            if not (effective_from <= event_time < effective_until):
+                fail("PROFILE_BOUNDARY_CROSSED", "PROFILE", "event_outside_profile_effective_interval")
+        group_rows = cca.value.get("normalized_rules", {}).get("same_observation_groups", [])
+        same_groups = {(int(row["sequence"]), str(row["group_id"])) for row in group_rows}
+        ordered = order_events(events, profile["profile_id"], pinned_hash, same_groups)
         state = copy.deepcopy(dict(initial_state or {}))
         obligations: list[Mapping[str, Any]] = []
         transitions: list[Mapping[str, Any]] = []
