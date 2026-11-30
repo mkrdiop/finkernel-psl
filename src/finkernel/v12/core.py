@@ -46,9 +46,9 @@ HARD_LIMITS = {
     "ordering_buffer": 10_000,
     "replay_suffix": 100_000,
 }
-INTEGER_RE = re.compile(r"(?:0|-?[1-9][0-9]*)\\Z")
-POSITIVE_INTEGER_RE = re.compile(r"[1-9][0-9]*\\Z")
-CURRENCY_RE = re.compile(r"[A-Z]{3}\\Z")
+INTEGER_RE = re.compile(r"(?:0|-?[1-9][0-9]*)\Z")
+POSITIVE_INTEGER_RE = re.compile(r"[1-9][0-9]*\Z")
+CURRENCY_RE = re.compile(r"[A-Z]{3}\Z")
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ class RationalAmount:
 
     @classmethod
     def from_decimal(cls, value: str, currency: str) -> "RationalAmount":
-        if not isinstance(value, str) or not re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?", value):
+        if not isinstance(value, str) or not re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", value):
             fail("INVALID_RATIONAL_FORMAT", "FIR", "invalid_decimal_source")
         sign = -1 if value.startswith("-") else 1
         raw = value[1:] if sign < 0 else value
@@ -264,7 +264,7 @@ def domain_hash(domain: str, value: Any, excluded_field: str | None = None) -> s
     if excluded_field:
         payload.pop(excluded_field, None)
     data = canonical_bytes(payload)
-    return hashlib.sha256(domain.encode("ascii") + b"\\x00" + data).hexdigest()
+    return hashlib.sha256(domain.encode("ascii") + b"\x00" + data).hexdigest()
 
 
 def record_hash(record: Mapping[str, Any]) -> str:
