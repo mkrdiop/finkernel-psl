@@ -119,6 +119,16 @@ def validate_and_order_events(events:Iterable[EventEnvelope],previous_sequences:
                 raise FIR12Error(code,"EVENT","producer sequence must be contiguous and start at one",{"expected":expected,"actual":event.producer_sequence})
             expected+=1
         previous_sequences[key]=expected-1
+    for event in unique:
+        if event.event_type=="STREAM_RESET":
+            prior_stream=event.payload["prior_stream_id"]
+            if prior_stream==event.stream_id or event.producer_sequence!=1:
+                raise FIR12Error("INVALID_STREAM_RESET","EVENT","stream reset must start a distinct replacement stream at sequence one")
+            old_key=(event.producer_namespace,event.producer_id,event.contract_id,prior_stream)
+            final_sequence=previous_sequences.get(old_key,0)
+            if final_sequence!=event.payload["final_sequence"]:
+                raise FIR12Error("INVALID_STREAM_RESET","EVENT","declared final sequence does not match closed producer stream",
+                    {"declared":event.payload["final_sequence"],"actual":final_sequence})
     observations:dict[tuple[str,int],list[EventEnvelope]]={}
     for event in unique:
         if event.event_type in FINANCIAL_TYPES:observations.setdefault((event.contract_id,event.contract_observation_sequence or 0),[]).append(event)
