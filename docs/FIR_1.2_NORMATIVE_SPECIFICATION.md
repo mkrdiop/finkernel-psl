@@ -164,7 +164,7 @@ A principal obligation MUST be a typed FIR/1.2 record. It MUST NOT exist solely 
 
 PaymentObligation and RefundObligation MUST have strictly positive exact amounts. A zero amount MUST NOT create an obligation. A refund MUST NOT be represented as a negative PaymentObligation. MonetaryAdjustment MAY be signed, but MUST NOT itself imply a settlement instruction.
 
-Each record MUST include a globally unique record identifier, record type, record schema version, contract identifier or hash, event provenance, creation context and the complete version tuple. Records MUST be immutable after creation; correction requires a new linked record and MUST NOT rewrite the original evidence.
+Each record MUST include a globally unique record identifier, record type, record schema version, contract identifier or hash, event provenance, creation context and the SET. Records MUST be immutable after creation; correction requires a new linked record and MUST NOT rewrite the original evidence.
 
 ## 8. Quantization and settlement projection
 
@@ -184,7 +184,7 @@ Each settlement obligation MUST carry:
 - currency_registry_id and, where applicable, settlement_profile_id;
 - source event IDs and hashes;
 - source balance or principal reference;
-- complete version tuple and provenance.
+- SET and provenance.
 
 The settlement_amount MUST have exactly settlement_precision digits after the decimal point. It MUST use a period as decimal separator, no grouping separator, no plus sign and no exponent notation. Negative settlement amounts are prohibited for these obligation records.
 
