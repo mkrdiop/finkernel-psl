@@ -15,6 +15,7 @@ _DECIMAL_FIELDS = {
     "quanto_rate", "above_barrier_principal_fraction",
     "eligible_coupon_memory_amount", "forfeited_amount", "settled_amount",
 }
+_UNORDERED_ARRAY_FIELDS = {"source_event_ids", "source_memory_balance_ids", "payment_obligation_ids"}
 
 def canonical_decimal(value: Decimal | str) -> str:
     if isinstance(value, str):
@@ -50,13 +51,16 @@ def _to_canonical(value: Any, field_name: str | None = None) -> Any:
             raise TypeError("Canonical mappings must have string keys.")
         return {k: _to_canonical(value[k], k) for k in sorted(value)}
     if isinstance(value, (list, tuple)):
-        return [_to_canonical(item) for item in value]
+        items = [_to_canonical(item) for item in value]
+        return sorted(items) if field_name in _UNORDERED_ARRAY_FIELDS else items
     raise TypeError(f"Unsupported FIR-C14N/1.1 value: {type(value).__name__}.")
 
 def canonicalize_contract(contract: Any) -> dict[str, Any]:
     data = _to_canonical(contract)
     if not isinstance(data, dict):
         raise TypeError("FIR 1.1 contract must canonicalize to an object.")
+    if data.get("fir_version") != "1.1":
+        raise ValueError("FIR-C14N/1.1 accepts only fir_version='1.1'.")
     if isinstance(data.get("underlyings"), list):
         data["underlyings"] = sorted(data["underlyings"], key=lambda item: item["id"])
     ref = data.get("reference")
