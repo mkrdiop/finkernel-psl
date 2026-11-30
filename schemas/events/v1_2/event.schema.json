@@ -1,0 +1,27 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://finkernel.dev/schemas/events/v1_2/event.schema.json",
+  "title":"FK-EVENT/1.2 Event Envelope",
+  "type":"object","additionalProperties":false,
+  "required":["event_id","event_type","event_schema_version","producer_namespace","producer_id","stream_id","producer_sequence",
+    "contract_id","contract_content_hash","event_time","effective_date","correlation_id","causation_id","payload","set",
+    "profile_id","profile_hash","provenance_refs","event_hash"],
+  "properties":{
+    "event_id":{"type":"string","minLength":1},"event_type":{"enum":["CONTRACT_OBSERVATION","COUPON_EVALUATION_INPUT",
+      "COUPON_EVALUATION_RESULT","AUTOCALL_EVALUATION_RESULT","PRINCIPAL_MATURITY_TRIGGER","CORRECTION","STREAM_RESET","REPLAY_CONTROL"]},
+    "event_schema_version":{"const":"FK-EVENT/1.2"},"producer_namespace":{"type":"string","minLength":1},
+    "producer_id":{"type":"string","minLength":1},"stream_id":{"type":"string","minLength":1},
+    "producer_sequence":{"type":"integer","minimum":1},"contract_id":{"type":"string","minLength":1},
+    "contract_content_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"},"event_time":{"type":"string","format":"date-time"},
+    "effective_date":{"type":"string","format":"date"},"correlation_id":{"type":"string","minLength":1},
+    "causation_id":{"type":["string","null"]},"payload":{"type":"object"},"set":{"type":"object","additionalProperties":false,
+      "required":["FIR","FIR-C14N","FK-RUNTIME","FK-EVENT","FK-EXEC-PROFILE"],
+      "properties":{"FIR":{"const":"1.2"},"FIR-C14N":{"const":"1.2"},"FK-RUNTIME":{"const":"1.2"},
+        "FK-EVENT":{"const":"1.2"},"FK-EXEC-PROFILE":{"const":"1.2"}}},
+    "profile_id":{"type":"string","minLength":1},"profile_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "provenance_refs":{"type":"array","items":{"type":"object"}},"contract_observation_sequence":{"type":"integer","minimum":1},
+    "event_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"}
+  },
+  "allOf":[{"if":{"properties":{"event_type":{"enum":["CONTRACT_OBSERVATION","COUPON_EVALUATION_INPUT","COUPON_EVALUATION_RESULT","AUTOCALL_EVALUATION_RESULT","PRINCIPAL_MATURITY_TRIGGER"]}}},
+    "then":{"required":["contract_observation_sequence"]}}]
+}
