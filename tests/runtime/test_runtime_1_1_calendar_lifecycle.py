@@ -154,7 +154,7 @@ def test_event_stream_is_generated_from_contract_schedule_and_fixing_snapshots()
 def test_contract_derived_observation_date_is_enforced():
     contract, calendar = make_contract(), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
-    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}})
+    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}}, 0)
     wrong = make_event("OBSERVATION_FIXING", "2027-04-16", "obs-1",
         {"performances": {"NKY": "0.8", "SPX": "0.8", "SX5E": "0.8"},
          "accrual_start_date": "2027-01-15", "observation_index": 1}, 1)
