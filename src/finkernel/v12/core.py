@@ -641,6 +641,50 @@ class CompiledContractArtifact:
                  features=sorted(unsupported))
 
 
+def validate_obligation_record(record: Mapping[str, Any], *, event: Mapping[str, Any],
+                               cca: Mapping[str, Any], profile: Mapping[str, Any]) -> None:
+    required = {"record_id", "record_type", "record_schema_version", "contract_id", "contract_hash",
+                "cca_id", "cca_hash", "exact_amount", "settlement_amount", "rounding_difference",
+                "currency", "settlement_precision", "rounding_mode", "currency_registry_id",
+                "currency_registry_hash", "execution_profile_id", "execution_profile_hash",
+                "SET", "source_event_refs", "lifecycle_cause", "created_at", "record_hash"}
+    if required - set(record):
+        fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "obligation_fields_missing")
+    if record["record_type"] not in {"PaymentObligation", "RefundObligation", "PrincipalPaymentObligation"}:
+        fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "unknown_obligation_type")
+    if tuple(record["SET"]) != SET:
+        fail("UNSUPPORTED_VERSION_TUPLE", "RUNTIME", "obligation_set_mismatch")
+    if (record["contract_id"] != cca["source_contract_id"] or
+        record["contract_hash"] != cca["source_contract_hash"] or
+        record["cca_id"] != cca["compiled_contract_id"] or
+        record["cca_hash"] != cca["compiled_contract_hash"]):
+        fail("CONTRACT_HASH_MISMATCH", "RUNTIME", "obligation_contract_binding_mismatch")
+    if (record["execution_profile_id"] != profile["profile_id"] or
+        record["execution_profile_hash"] != profile["profile_hash"]):
+        fail("PROFILE_HASH_MISMATCH", "RUNTIME", "obligation_profile_binding_mismatch")
+    exact = RationalAmount.from_mapping(record["exact_amount"])
+    difference = RationalAmount.from_mapping(record["rounding_difference"])
+    if exact.fraction <= 0 or exact.currency != record["currency"] or difference.currency != exact.currency:
+        fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "obligation_amount_currency_invalid")
+    settlement = record["settlement_amount"]
+    precision = record["settlement_precision"]
+    if not isinstance(settlement, str) or not re.fullmatch(
+        rf"(?:0|[1-9][0-9]*)" + (rf"\\.[0-9]{{{precision}}}" if precision else ""), settlement
+    ):
+        fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "settlement_decimal_format_invalid")
+    projected = Fraction(RationalAmount.from_decimal(settlement, exact.currency).fraction)
+    if projected <= 0 or projected - exact.fraction != difference.fraction:
+        fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "obligation_rounding_triad_invalid")
+    if record["record_hash"] != record_hash(record):
+        fail("CANONICALIZATION_ERROR", "C14N", "obligation_record_hash_invalid")
+    refs = record["source_event_refs"]
+    if not isinstance(refs, list) or not any(
+        ref.get("event_id") == event["event_id"] and ref.get("event_hash") == event["event_hash"]
+        for ref in refs if isinstance(ref, Mapping)
+    ):
+        fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "obligation_missing_trigger_event_reference")
+
+
 @dataclass(frozen=True)
 class RuntimeResult:
     state: Mapping[str, Any]
@@ -699,13 +743,15 @@ class FIR12Runtime:
             new_state, emitted = handler(working, event, cca.value)
             if not isinstance(new_state, dict):
                 fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "handler_state_must_be_mapping")
+            emitted_ids = []
             for record in emitted:
-                if record.get("record_type") not in {"PaymentObligation", "RefundObligation", "PrincipalPaymentObligation"}:
-                    fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "handler_emitted_untyped_record")
+                validate_obligation_record(record, event=event, cca=cca.value, profile=profile)
                 obligations.append(record)
-            transitions.append({"event_id": event["event_id"], "event_hash": event["event_hash"],
-                                "state_before_hash": hashlib.sha256(canonical_bytes(state)).hexdigest(),
-                                "state_after_hash": hashlib.sha256(canonical_bytes(new_state)).hexdigest()})
+                emitted_ids.append(record["record_id"])
+            canonical_bytes(new_state)
+            transitions.append({"transition_index": len(transitions) + 1,
+                                "event_id": event["event_id"], "event_hash": event["event_hash"],
+                                "emitted_record_ids": emitted_ids})
             state = new_state
         return RuntimeResult(state, tuple(e["event_id"] for e in ordered), tuple(obligations),
                              tuple(transitions), SET, profile["profile_id"], pinned_hash,
