@@ -30,7 +30,7 @@ def test_phoenix_psl_11_compiles_to_typed_immutable_ast():
 
 
 def test_psl_11_compiler_rejects_psl_10_without_fallback():
-    result = PSL11Compiler().compile('psl_version: "1.0"\\n')
+    result = PSL11Compiler().compile('psl_version: "1.0"')
     assert not result.success
     assert result.document is None
     assert result.diagnostics[0].code == "PSL11-E-VERSION-001"
@@ -44,7 +44,7 @@ def test_psl_11_compiler_rejects_malformed_yaml():
 
 
 def test_psl_11_compiler_fails_closed_on_missing_contract_terms():
-    result = PSL11Compiler().compile('psl_version: "1.1"\\n')
+    result = PSL11Compiler().compile('psl_version: "1.1"')
     assert not result.success
     assert result.document is None
     assert result.diagnostics
@@ -75,7 +75,7 @@ def test_psl_11_rejects_invalid_coupon_settlement_terms(field, value, expected_c
 
 def test_psl_11_requires_explicit_maturity_memory_disposition():
     source = _source().replace(
-        '    coupon_memory_disposition:\\n      action: "pay_all"\\n', ""
+        '    coupon_memory_disposition:\n      action: "pay_all"\n', ""
     )
     result = PSL11Compiler().compile(source)
     assert not result.success
