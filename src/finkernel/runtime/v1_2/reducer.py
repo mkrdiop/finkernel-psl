@@ -150,15 +150,17 @@ class FIR12Runtime:
         for old in previous_result.state.records:
             if old.record_hash in new_hashes:continue
             state.superseded_record_ids.add(old.record_id);state.superseded_records.append(old)
-            old_node="obligation:"+old.record_id
+            old_node,old_type=_record_node(old)
             if old_node not in state.provenance_graph.nodes:
-                state.provenance_graph.add_node(old_node,"OBLIGATION",{"record_hash":old.record_hash,"record_type":old.record_type,"superseded":True})
+                state.provenance_graph.add_node(old_node,old_type,{"record_hash":old.record_hash,"record_type":old.record_type,"superseded":True})
             candidates=[new for new in state.records if new.record_type==old.record_type
                 and new.fields.get("reason")==old.fields.get("reason")
                 and new.fields.get("coupon_period_id")==old.fields.get("coupon_period_id")
-                and new.fields.get("lifecycle_cause")==old.fields.get("lifecycle_cause")]
+                and new.fields.get("lifecycle_cause")==old.fields.get("lifecycle_cause")
+                and new.fields.get("disposition_action")==old.fields.get("disposition_action")]
             for new in candidates:
-                state.provenance_graph.add_edge("SUPERSEDES","obligation:"+new.record_id,old_node)
+                new_node,_=_record_node(new)
+                state.provenance_graph.add_edge("SUPERSEDES",new_node,old_node)
             state.transition_trace.append({"transition":"OUTPUT_SUPERSEDED","original_record_id":old.record_id,
                 "replacement_record_ids":[item.record_id for item in candidates]})
         new_memory_hashes={record.record_hash for record in state.memory_balances}
