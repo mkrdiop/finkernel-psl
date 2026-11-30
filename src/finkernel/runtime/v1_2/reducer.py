@@ -202,6 +202,7 @@ class FIR12Runtime:
             if balance_ref:
                 balance_node="memory-balance:"+balance_ref["balance_id"]
                 if balance_node in graph.nodes:graph.add_edge("ROUNDED_FROM",balance_node,node)
+            graph.validate_obligation(node)
     def _check_amount_limits(self,amount:RationalAmount,*,input_value:bool)->None:
         limit_key="numerator_input_digits" if input_value else "intermediate_digits"
         limit=self.profile.resource_limits[limit_key]
