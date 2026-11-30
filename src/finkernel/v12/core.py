@@ -523,6 +523,7 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
     required = {"profile_id", "profile_schema_version", "SET", "day_count_conventions", "currency_registry_id",
                 "currency_registry_hash", "currency_registry_version", "currency_registry", "calendar_id", "calendar_version",
                 "calendar_hash", "ordering_policy_id", "ordering_policy_version", "ordering_policy_hash", "cca_id", "cca_hash",
+                "supported_feature_ids",
                 "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
                 "resource_limits", "effective_from", "effective_until", "profile_hash"}
     if required - set(profile):
@@ -536,8 +537,10 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
     actual = profile_hash(profile)
     if actual != profile["profile_hash"]:
         fail("PROFILE_HASH_MISMATCH", "PROFILE", "profile_hash_invalid")
-    if not isinstance(profile["currency_registry"], Mapping):
-        fail("INVALID_PROFILE", "PROFILE", "currency_registry_snapshot_invalid")
+    if not isinstance(profile["currency_registry"], Mapping) or not isinstance(profile["supported_feature_ids"], (list, tuple)):
+        fail("INVALID_PROFILE", "PROFILE", "currency_registry_or_feature_registry_invalid")
+    if len(profile["supported_feature_ids"]) != len(set(profile["supported_feature_ids"])):
+        fail("INVALID_PROFILE", "PROFILE", "duplicate_supported_feature_id")
     for hash_field in ("currency_registry_hash", "calendar_hash", "ordering_policy_hash", "cca_hash"):
         if not re.fullmatch(r"[0-9a-f]{64}", str(profile[hash_field])):
             fail("INVALID_PROFILE", "PROFILE", "invalid_pinned_artifact_hash", hash_field)
