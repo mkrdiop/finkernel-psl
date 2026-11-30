@@ -37,6 +37,8 @@ class ProvenanceGraph:
         present={self.nodes[e.from_node_id].node_type for e in incoming}
         required={"SOURCE_CONTRACT","CCA","FK_EVENT","EXECUTION_PROFILE","CALENDAR_SNAPSHOT","CURRENCY_REGISTRY","LIFECYCLE_TRANSITION"}
         if not required.issubset(present):raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","obligation provenance graph lacks required source edges",{"missing":sorted(required-present)})
+        if obligation.attributes.get("reason") in {"COUPON","COUPON_MEMORY_DISPOSITION"} and "COUPON_MEMORY_BALANCE" not in present:
+            raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","coupon payment lacks its accrual/memory balance source edge")
     def to_dict(self)->dict[str,Any]:
         return {"nodes":[{"node_id":n.node_id,"node_type":n.node_type,"schema_version":n.schema_version,"content_hash":n.content_hash,"attributes":n.attributes}
                          for n in sorted(self.nodes.values(),key=lambda x:x.node_id)],
