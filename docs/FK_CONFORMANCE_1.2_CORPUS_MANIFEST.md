@@ -45,3 +45,8 @@ The inventory is normative as required scope, but exact fixtures, canonical byte
 
 ## Non-authorization
 This manifest does not authorize implementation, test coding/execution, PR, merge, release, migration, deployment, external persistence or settlement execution.
+
+
+## Project Owner validation
+
+The Project Owner validated the corpus manifest contract and required vector inventory on 2026-11-30. This is documentary validation only; it does not mean the fixtures/digests have been materialized or passed, and does not authorize test implementation or execution.
