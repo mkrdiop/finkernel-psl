@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finkernel.dev/schemas/fir/v1.1/lifecycle-records.schema.json",
+  "title": "Finkernel FIR 1.1 Lifecycle Records",
+  "description": "Typed immutable lifecycle evidence data contracts; runtime semantics are specified by FK-RUNTIME/1.1.",
+  "$defs": {
+    "currency": {
+      "enum": [
+        "EUR",
+        "USD",
+        "JPY",
+        "GBP",
+        "CHF",
+        "CAD",
+        "AUD",
+        "SEK",
+        "NOK",
+        "DKK"
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(?:0|0\\.[0-9]*[1-9]|[1-9][0-9]*(?:\\.[0-9]*[1-9])?)$"
+    },
+    "signed_decimal": {
+      "type": "string",
+      "pattern": "^(?:0|-?(?:0\\.[0-9]*[1-9]|[1-9][0-9]*(?:\\.[0-9]*[1-9])?))$"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "recorded_at",
+        "source_event_id",
+        "source_event_hash",
+        "contract_hash",
+        "psl_version",
+        "fir_version",
+        "runtime_contract_version",
+        "event_schema_version",
+        "canonicalization_profile",
+        "conformance_profile"
+      ],
+      "properties": {
+        "record_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_event_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "contract_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "psl_version": {
+          "const": "1.1"
+        },
+        "fir_version": {
+          "const": "1.1"
+        },
+        "runtime_contract_version": {
+          "const": "FK-RUNTIME/1.1"
+        },
+        "event_schema_version": {
+          "const": "FK-EVENT/1.1"
+        },
+        "canonicalization_profile": {
+          "const": "FIR-C14N/1.1"
+        },
+        "conformance_profile": {
+          "const": "FK-CONFORMANCE/1.1"
+        }
+      }
+    },
+    "coupon_memory_balance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "balance_id",
+        "product_id",
+        "contract_hash",
+        "currency",
+        "exact_amount",
+        "as_of",
+        "source_event_ids",
+        "provenance"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "coupon_memory_balance"
+        },
+        "balance_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contract_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "currency": {
+          "$ref": "#/$defs/currency"
+        },
+        "exact_amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_event_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        }
+      }
+    },
+    "payment_obligation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "obligation_id",
+        "product_id",
+        "contract_hash",
+        "source_memory_balance_ids",
+        "exact_amount",
+        "settlement_amount",
+        "settlement_currency",
+        "settlement_precision",
+        "rounding_mode",
+        "rounding_difference",
+        "created_at",
+        "due_date",
+        "provenance"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "payment_obligation"
+        },
+        "obligation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contract_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_memory_balance_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "exact_amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "settlement_amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "settlement_currency": {
+          "$ref": "#/$defs/currency"
+        },
+        "settlement_precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "rounding_mode": {
+          "enum": [
+            "half_even",
+            "half_up",
+            "toward_zero"
+          ]
+        },
+        "rounding_difference": {
+          "$ref": "#/$defs/signed_decimal"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "due_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        }
+      }
+    },
+    "settlement_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "settlement_id",
+        "obligation_id",
+        "product_id",
+        "contract_hash",
+        "settled_amount",
+        "currency",
+        "settlement_date",
+        "settlement_reference",
+        "provenance"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "settlement_evidence"
+        },
+        "settlement_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "obligation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contract_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "settled_amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "currency": {
+          "$ref": "#/$defs/currency"
+        },
+        "settlement_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "settlement_reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        }
+      }
+    },
+    "maturity_disposition_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "disposition_id",
+        "product_id",
+        "contract_hash",
+        "action",
+        "maturity_date",
+        "eligible_coupon_memory_amount",
+        "currency",
+        "payment_obligation_ids",
+        "forfeited_amount",
+        "provenance"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "maturity_disposition_evidence"
+        },
+        "disposition_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contract_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "action": {
+          "enum": [
+            "pay_all",
+            "forfeit"
+          ]
+        },
+        "maturity_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "eligible_coupon_memory_amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "currency": {
+          "$ref": "#/$defs/currency"
+        },
+        "payment_obligation_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          },
+          "uniqueItems": true
+        },
+        "forfeited_amount": {
+          "$ref": "#/$defs/decimal"
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/coupon_memory_balance"
+    },
+    {
+      "$ref": "#/$defs/payment_obligation"
+    },
+    {
+      "$ref": "#/$defs/settlement_evidence"
+    },
+    {
+      "$ref": "#/$defs/maturity_disposition_evidence"
+    }
+  ]
+}
