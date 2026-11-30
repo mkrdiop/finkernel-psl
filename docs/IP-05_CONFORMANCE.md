@@ -1,6 +1,6 @@
 # IP-05 — Phoenix PSL/FIR 1.1 Integrated Conformance Evidence
 
-**Status:** implementation and hosted CI evidence complete; awaiting explicit Project Owner acceptance  
+**Status:** ACCEPTED by the Project Owner (2026-11-30); implementation and hosted CI evidence complete  
 **Branch:** `psl-1.1/ip-05-phoenix-fixture`  
 **Baseline:** IP-04 accepted; tested implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`; evidence dossier commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588`; 6 commits ahead and 0 behind `3dc7bb34a0ac0592b82717436a7f708845f18bb4`  
 **Scope:** integrated Phoenix reference scenarios for PSL 1.1 / FIR 1.1 / FK-RUNTIME 1.1
@@ -70,7 +70,7 @@ Additional per-job test summaries from the hosted logs:
 
 ## 5. Verification conclusion and remaining boundary
 
-The IP-05 integrated Phoenix suite and full CI matrix are verified against implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`. The subsequent dossier-only commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588` changes no source or test files. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The evidence supports technical completion of the IP-05 work package; it does **not** constitute formal Project Owner acceptance of IP-05.
+The IP-05 integrated Phoenix suite and full CI matrix are verified against implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`. The subsequent dossier-only commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588` changes no source or test files. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The Project Owner formally accepted IP-05 on 2026-11-30 after review of the integrated scenario evidence and successful hosted CI matrix.
 
 Evidence checklist:
 1. Exact workflow run URL, run ID, branch and final commit SHA recorded.
@@ -82,4 +82,4 @@ Evidence checklist:
 
 ## 6. Acceptance boundary
 
-IP-05 has complete technical evidence and awaits explicit Project Owner acceptance. IP-04 remains accepted. M2 remains open and M3 inactive. No PR, merge, deployment, migration, runtime transition, or baseline promotion has been performed or authorized by this dossier.
+**Formal Project Owner decision — ACCEPTED (2026-11-30).** IP-05 is accepted and closed. IP-04 remains accepted. M2 remains open; M3 remains inactive. This acceptance closes IP-05 only and does not authorize a PR, merge, deployment, migration, runtime transition, M2 closure, M3 activation, or PSL/FIR 1.1 baseline promotion.
