@@ -64,3 +64,10 @@ python scripts/materialize_fir12_corpus.py --check
 ```
 
 These commands materialize or check evidence artifacts; they do not execute conformance tests. See [the FIR 1.2 implementation status](docs/FIR_1.2_IMPLEMENTATION_STATUS.md) for current capabilities, remaining compiler/profile integration and authorization boundaries.
+
+
+### PSL/1.1 → FIR/1.2 runtime integration
+
+The additive v1.2 integration now includes a PSL 1.1 compiler adapter, CCA/1.2 hash verification and a read-only loader for the pinned execution profile, currency registry, calendar and event-order policy. See [the integration guide](docs/FIR_1.2_PSL_CCA_INTEGRATION.md), [implementation status](docs/FIR_1.2_IMPLEMENTATION_STATUS.md) and [separate integration test plan](docs/FIR_1.2_INTEGRATION_TEST_PLAN.md).
+
+The adapter accepts only its explicitly documented PSL 1.1 subset and fails closed for coupon memory, FX/quanto, cross-currency and unsupported payoff structures. Tests have not been implemented or executed; those are separate authorization gates.
