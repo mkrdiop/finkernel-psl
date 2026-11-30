@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30  
 **Scope:** FIR/1.2 and five companion contracts against FIR-1.2-ICR/1.0 and FK-CONFORMANCE-CORPUS/1.2.  
-**Disposition:** Documentary second review completed. **Conditionally ready for Project Owner formal validation**, with corpus materialization explicitly outstanding.  
+**Disposition:** Documentary second review completed. **Integrated documentary contract set formally validated by the Project Owner on 2026-11-30**, with corpus materialization explicitly outstanding.  
 **Execution:** No source code changed; no tests implemented or executed.
 
 ## 1. Result
@@ -36,3 +36,8 @@ FIR owns monetary semantics; FIR-C14N owns record bytes/hashes; FK-EVENT owns id
 The addendum and revised companion documents remain subject to Project Owner formal validation. Golden corpus materialization is a separate documentary completion item and requires its own authorized work if pursued. No implementation, test implementation/execution, PR, merge, baseline promotion, tag/release, migration, deployment, external persistence, settlement execution, M2 closure or M3 activation is authorized.
 
 **Recommendation:** Submit the integrated documentary contract set for formal validation only with the explicit note that the golden corpus is specified but not yet materialized. The accepted FIR/1.2 economic semantics remain unchanged; FIR/1.0 and FIR/1.1 remain frozen.
+
+
+## Formal validation outcome
+
+On 2026-11-30, the Project Owner formally validated the integrated FIR/1.2 documentary contract set and the resolutions in FIR-1.2-ICR/1.0. The remaining corpus fixture/digest materialization is an outstanding evidence artifact, not a condition that reverses this documentary validation. No implementation or test execution is authorized.
