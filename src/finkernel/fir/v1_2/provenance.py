@@ -8,6 +8,17 @@ NODE_TYPES={"SOURCE_CONTRACT","CCA","SOURCE_OBSERVATION","FK_EVENT","EXECUTION_P
  "CURRENCY_REGISTRY","ACCRUAL_COMPONENT","COUPON_MEMORY_BALANCE","LIFECYCLE_TRANSITION","OBLIGATION","ADJUSTMENT","CORRECTION"}
 EDGE_TYPES={"COMPILED_FROM","OBSERVED_BY","EMITTED_AS","USES_PROFILE","USES_CALENDAR","USES_REGISTRY","ACCRUED_FROM",
  "AGGREGATES","TRIGGERS","ROUNDED_FROM","SUPERSEDES","REVERSES","USES_CCA"}
+
+def provenance_root(*,contract_id:str,contract_hash:str,cca_id:str,cca_hash:str,profile_id:str,profile_hash:str,
+                    calendar_id:str,calendar_hash:str,currency_registry_id:str,currency_registry_hash:str,
+                    source_event_refs:tuple[dict[str,str],...],record_context:dict[str,Any],
+                    source_balance_ref:dict[str,str]|None=None,source_principal_ref:dict[str,str]|None=None)->str:
+    body={"contract_id":contract_id,"contract_hash":contract_hash,"cca_id":cca_id,"cca_hash":cca_hash,
+      "profile_id":profile_id,"profile_hash":profile_hash,"calendar_id":calendar_id,"calendar_hash":calendar_hash,
+      "currency_registry_id":currency_registry_id,"currency_registry_hash":currency_registry_hash,
+      "source_event_refs":list(source_event_refs),"record_context":record_context,
+      "source_balance_ref":source_balance_ref,"source_principal_ref":source_principal_ref}
+    return domain_hash("FK-PROVENANCE-ROOT/1.2",body)
 @dataclass(frozen=True)
 class ProvenanceNode:
     node_id:str; node_type:str; schema_version:str; content_hash:str; attributes:dict[str,Any]
