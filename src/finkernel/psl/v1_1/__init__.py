@@ -1,21 +1,51 @@
-"""Versioned PSL compiler and AST entry points."""
+"""Versioned PSL 1.1 compiler and typed AST public API."""
 
 from .ast import (
+    AutocallAST,
+    AutocallRedemptionAST,
+    CapitalProtectionAST,
+    ConditionAST,
+    ContractAST,
+    ContractSettlementAST,
+    CouponMemoryAST,
     CouponMemoryDisposition,
     CouponSettlementTerms,
     ExecutionAST,
+    MarketIdentifierAST,
     MaturityRedemptionTerms,
+    MemoryCouponAST,
+    NotionalAST,
+    ObservationScheduleAST,
+    ProductAST,
     PSL11DocumentAST,
+    ReferenceAST,
+    ScheduleAST,
+    UnderlyingAST,
 )
 from .compiler import PSL11CompilationResult, PSL11Compiler, PSL11Diagnostic
 
 __all__ = [
+    "AutocallAST",
+    "AutocallRedemptionAST",
+    "CapitalProtectionAST",
+    "ConditionAST",
+    "ContractAST",
+    "ContractSettlementAST",
+    "CouponMemoryAST",
     "CouponMemoryDisposition",
     "CouponSettlementTerms",
     "ExecutionAST",
+    "MarketIdentifierAST",
     "MaturityRedemptionTerms",
+    "MemoryCouponAST",
+    "NotionalAST",
+    "ObservationScheduleAST",
+    "ProductAST",
     "PSL11CompilationResult",
     "PSL11Compiler",
     "PSL11Diagnostic",
     "PSL11DocumentAST",
+    "ReferenceAST",
+    "ScheduleAST",
+    "UnderlyingAST",
 ]
