@@ -226,6 +226,11 @@ def load_execution_artifacts(
         fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
     if registry["currencies"][cca["currency"]]["status"] != "ACTIVE":
         fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_active")
+    precision_policy = profile["settlement_precision"]
+    selected_precision = (precision_policy.get(cca["currency"])
+                          if isinstance(precision_policy, Mapping) else precision_policy)
+    if selected_precision != registry["currencies"][cca["currency"]]["minor_unit_precision"]:
+        fail("INVALID_PROFILE", "PROFILE", "nonstandard_settlement_precision_requires_separate_exception_artifact")
 
     now = _utc(execution_time, "execution_time")
     start = _utc(profile["effective_from"], "profile.effective_from")
