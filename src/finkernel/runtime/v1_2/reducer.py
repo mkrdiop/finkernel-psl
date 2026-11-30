@@ -10,11 +10,20 @@ from finkernel.fir.v1_2.cca import CompiledContractArtifact
 from finkernel.fir.v1_2.errors import FIR12Error
 from finkernel.fir.v1_2.profile import CalendarSnapshot, CurrencyRegistrySnapshot, ExecutionProfile, ProfileRevocation, SET_12
 from finkernel.fir.v1_2.rational import RationalAmount
-from finkernel.fir.v1_2.records import CouponMemoryBalance, FIR12Record, create_obligation
+from finkernel.fir.v1_2.records import CouponMemoryBalance, FIR12Record, create_obligation, create_maturity_disposition
 from finkernel.fir.v1_2.hashing import domain_hash
 from finkernel.fir.v1_2.provenance import ProvenanceGraph, provenance_root
 from .events import EventEnvelope, validate_and_order_events
 RUNTIME_VERSION="FK-RUNTIME/1.2"
+
+def _record_node(record:FIR12Record)->tuple[str,str]:
+    if record.record_type in {"PaymentObligation","RefundObligation","PrincipalPaymentObligation"}:
+        return "obligation:"+record.record_id,"OBLIGATION"
+    if record.record_type=="MaturityDisposition":
+        return "maturity-disposition:"+record.record_id,"MATURITY_DISPOSITION"
+    if record.record_type=="MonetaryAdjustment":
+        return "adjustment:"+record.record_id,"ADJUSTMENT"
+    raise FIR12Error("INVALID_LIFECYCLE_RECORD","RUNTIME","unsupported FIR/1.2 lifecycle record type")
 @dataclass
 class LifecycleState:
     status:str="ACTIVE"
