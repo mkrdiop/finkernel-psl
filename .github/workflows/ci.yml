@@ -34,11 +34,15 @@ jobs:
           python -m json.tool schemas/psl/v1/psl.schema.json > /dev/null
           python -m json.tool schemas/psl/v1_1/psl.schema.json > /dev/null
           python -m json.tool schemas/fir/v1/fir.schema.json > /dev/null
+          python -m json.tool schemas/fir/v1_1/fir.schema.json > /dev/null
+          python -m json.tool schemas/fir/v1_1/lifecycle-records.schema.json > /dev/null
           python -m json.tool tests/conformance/psl_1_0_runtime_vectors.json > /dev/null
       - name: Compile Python sources
         run: python -m compileall -q src tests
       - name: Run M1 compiler, schema, golden and property tests
         run: pytest -q tests/unit tests/compiler tests/golden tests/property
+      - name: Run FIR 1.1 data model and canonicalization tests
+        run: pytest -q tests/fir_v1_1
       - name: Run PSL 1.0 runtime specification conformance vectors
         run: pytest -q tests/conformance
       - name: Run production SFI-12 scheduler tests
