@@ -427,8 +427,8 @@ def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_has
             start, end = date.fromisoformat(payload["accrual_start"]), date.fromisoformat(payload["accrual_end"])
         except (TypeError, ValueError):
             fail("INVALID_EFFECTIVE_DATE", "EVENT", "invalid_coupon_accrual_dates")
-        if end < start:
-            fail("INVALID_EFFECTIVE_DATE", "EVENT", "negative_coupon_accrual_interval")
+        if end <= start:
+            fail("INVALID_EFFECTIVE_DATE", "EVENT", "coupon_accrual_interval_must_be_positive")
     if event["event_type"] == "COUPON_EVALUATION_RESULT":
         if not isinstance(payload.get("eligible"), bool):
             fail("INVALID_EVENT_SCHEMA", "EVENT", "coupon_eligibility_must_be_boolean")
@@ -491,6 +491,17 @@ def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
                 fail("PRODUCER_SEQUENCE_GAP", "EVENT", "producer_sequence_gap",
                      stream=stream_key, expected=expected, received=sequence)
             expected += 1
+    financial_by_sequence = sorted(
+        (item for item in unique if item["event_type"] in FINANCIAL_FAMILIES),
+        key=lambda item: item["contract_observation_sequence"],
+    )
+    prior_effective_date = None
+    for item in financial_by_sequence:
+        current_date = date.fromisoformat(item["effective_date"])
+        if prior_effective_date is not None and current_date < prior_effective_date:
+            fail("EVENT_ORDER_AMBIGUOUS", "EVENT", "effective_date_decreases_with_observation_sequence")
+        prior_effective_date = current_date
+
     observation_owner: dict[int, str] = {}
     for item in unique:
         if item["event_type"] not in FINANCIAL_FAMILIES:
@@ -668,6 +679,14 @@ class CompiledContractArtifact:
         if notional.currency != self.value["currency"]:
             fail("CURRENCY_MISMATCH", "RUNTIME", "cca_notional_currency_mismatch")
         ExactRatio.from_decimal(self.value["exact_rate"])
+        coupon_rules = self.value["normalized_rules"]["coupon"]
+        precision_policy = profile["settlement_precision"]
+        profile_precision = (precision_policy.get(self.value["currency"])
+                             if isinstance(precision_policy, Mapping) else precision_policy)
+        if profile_precision != coupon_rules["settlement_precision"]:
+            fail("INVALID_PROFILE", "PROFILE", "profile_coupon_precision_mismatch")
+        if profile["rounding_mode"] != coupon_rules["rounding_mode"]:
+            fail("INVALID_PROFILE", "PROFILE", "profile_coupon_rounding_mode_mismatch")
         if self.value["currency"] not in profile.get("currency_registry", {}):
             fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
         if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"} or self.value["day_count_convention"] not in profile.get("day_count_conventions", ()):
@@ -779,6 +798,7 @@ class FIR12Runtime:
             "value_kind": payload["value_kind"], "exact_value": payload["exact_value"],
             "currency": payload.get("currency"), "source_hash": payload["source_hash"],
             "underlying_or_instrument": payload["underlying_or_instrument"],
+            "source": payload["source"],
             "effective_date": event["effective_date"],
             "contract_observation_sequence": event.get("contract_observation_sequence"),
             "observed_at": payload["observed_at"],
@@ -799,6 +819,13 @@ class FIR12Runtime:
                         payload["day_count_convention"])
         components = state.setdefault("accrual_components", {})
         period = payload["coupon_period"]
+        contract_dates = cca["contractual_dates"]
+        expected_start = (contract_dates["inception_date"] if not components else
+                          max(row["accrual_end"] for row in components.values()))
+        if payload["accrual_start"] != expected_start:
+            fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "coupon_accrual_period_not_contiguous")
+        if payload["accrual_end"] > contract_dates["maturity_date"]:
+            fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "coupon_accrual_exceeds_maturity")
         if period in components:
             fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_period_input_reused")
         coupon_rules = cca["normalized_rules"]["coupon"]
@@ -935,7 +962,9 @@ class FIR12Runtime:
             initial_date = performance_rules["initial_fixing_date"]
             maturity_date = maturity_rules["maturity_date"]
             ratios = []
-            for underlying in rules["underlyings"]:
+            underlying_by_id = {row["id"]: row for row in rules["underlyings"]}
+            for underlying_id in rules["reference"]["underlyings"]:
+                underlying = underlying_by_id[underlying_id]
                 aliases = {underlying["id"]}
                 market = underlying.get("market_identifier")
                 if market:
@@ -946,6 +975,9 @@ class FIR12Runtime:
                          and item["effective_date"] == maturity_date and item["value_kind"] == "PRICE"]
                 if len(initial) != 1 or len(final) != 1:
                     fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "maturity_requires_unique_initial_and_final_fixings",
+                         underlying=underlying["id"])
+                if initial[0].get("source") != performance_rules["initial_fixing_source"]:
+                    fail("INVALID_EVENT_SCHEMA", "EVENT", "initial_fixing_source_mismatch",
                          underlying=underlying["id"])
                 initial_value = ExactRatio.from_decimal(initial[0]["exact_value"])
                 final_value = ExactRatio.from_decimal(final[0]["exact_value"])
@@ -1030,6 +1062,13 @@ class FIR12Runtime:
         obligations: list[Mapping[str, Any]] = []
         transitions: list[Mapping[str, Any]] = []
         for event in ordered:
+            if state.get("principal_trigger") and event["event_type"] in FINANCIAL_FAMILIES:
+                fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "contract_already_has_principal_trigger")
+            autocall_state = state.get("autocall_evaluation")
+            if (autocall_state and autocall_state.get("triggered")
+                    and event["event_type"] in FINANCIAL_FAMILIES
+                    and event["event_type"] != "PRINCIPAL_MATURITY_TRIGGER"):
+                fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "contract_terminated_by_autocall")
             handler = self.handlers.get(event["event_type"])
             if handler is None:
                 feature = event["payload"].get("rule_feature_id") or event["payload"].get("lifecycle_feature_id")
