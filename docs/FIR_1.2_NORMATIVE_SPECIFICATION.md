@@ -1,14 +1,14 @@
 # FIR 1.2 — Normative Financial Intermediate Representation
 ## Exact rational monetary semantics
 
-**Document status:** Normative specification submitted for Project Owner formal validation  
+**Document status:** ACCEPTED — Project Owner formal documentary validation  
 **Specification version:** FIR/1.2 v1.0 (proposed normative baseline; not yet approved)  
 **Companion contract identifiers:** FIR-C14N/1.2, FK-RUNTIME/1.2, FK-EVENT/1.2, FK-EXEC-PROFILE/1.2, FK-CONFORMANCE/1.2  
 **Design branch:** fir-1.2/documentary-design  
 **Design base:** f1385d814e5eee0da3fc34df3d978b95f86414d7  
 **Protected baseline:** 4137f31f13655d89a722c2213227daae44f2a42b  
 **Implementation:** NOT AUTHORIZED  
-**Formal validation:** PENDING PROJECT OWNER DECISION
+**Formal validation:** ACCEPTED BY PROJECT OWNER — 2026-11-30
 
 ---
 
@@ -414,4 +414,4 @@ Formal validation of this document would approve the documentary contract only. 
 
 Each activity requires its own explicit Project Owner authorization and applicable evidence.
 
-**Current disposition:** Submitted for formal Project Owner validation. Not yet normative in force. No implementation has been started or authorized.
+**Current disposition:** Formally accepted by the Project Owner on 2026-11-30 as the documentary normative specification for FIR/1.2. This acceptance establishes the documentary contract only. Implementation has not been started and is not authorized; all downstream gates remain separate.
