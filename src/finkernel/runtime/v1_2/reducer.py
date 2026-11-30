@@ -220,9 +220,11 @@ class FIR12Runtime:
                 previous=state.memory_balances[memory_count-1]
                 graph.add_edge("AGGREGATES","memory-balance:"+previous.balance_id,node)
         for record in state.records[record_count:]:
-            node="obligation:"+record.record_id
-            graph.add_node(node,"OBLIGATION",{"record_hash":record.record_hash,"record_type":record.record_type,
-                "reason":record.fields.get("reason"),"coupon_period_id":record.fields.get("coupon_period_id")})
+            node,node_type=_record_node(record)
+            graph.add_node(node,node_type,{"record_hash":record.record_hash,"record_type":record.record_type,
+                "reason":record.fields.get("reason"),"coupon_period_id":record.fields.get("coupon_period_id"),
+                "lifecycle_cause":record.fields.get("lifecycle_cause"),
+                "disposition_action":record.fields.get("disposition_action")})
             graph.add_edge("COMPILED_FROM","contract:"+self.cca.source_contract_id,node)
             graph.add_edge("USES_CCA","cca:"+self.cca.cca_id,node)
             graph.add_edge("USES_PROFILE","profile:"+self.profile.profile_id,node)
@@ -235,16 +237,21 @@ class FIR12Runtime:
             balance_ref=record.fields.get("source_balance_ref")
             if balance_ref:
                 balance_node="memory-balance:"+balance_ref["balance_id"]
-                if balance_node in graph.nodes:graph.add_edge("ROUNDED_FROM",balance_node,node)
+                if balance_node in graph.nodes:
+                    graph.add_edge("DISPOSES" if node_type=="MATURITY_DISPOSITION" else "ROUNDED_FROM",balance_node,node)
             original_ref=record.fields.get("original_obligation_ref")
             if original_ref:
                 original_node="obligation:"+original_ref["record_id"]
                 if original_node not in graph.nodes:
                     original=next((item for item in state.records if item.record_id==original_ref["record_id"]),None)
-                    if original:graph.add_node(original_node,"OBLIGATION",{"record_hash":original.record_hash,
-                        "record_type":original.record_type,"reason":original.fields.get("reason")})
+                    if original:
+                        original_node,original_type=_record_node(original)
+                        graph.add_node(original_node,original_type,{"record_hash":original.record_hash,
+                            "record_type":original.record_type,"reason":original.fields.get("reason")})
                 if original_node in graph.nodes:graph.add_edge("REVERSES",node,original_node)
-            graph.validate_obligation(node)
+            if node_type=="OBLIGATION":graph.validate_obligation(node)
+            elif node_type=="MATURITY_DISPOSITION":graph.validate_maturity_disposition(node)
+            else:graph.validate_lifecycle_record(node)
     def _check_amount_limits(self,amount:RationalAmount,*,input_value:bool)->None:
         limit_key="numerator_input_digits" if input_value else "intermediate_digits"
         limit=self.profile.resource_limits[limit_key]
