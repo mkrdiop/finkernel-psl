@@ -25,6 +25,12 @@
         "batch_events":{"type":"integer","minimum":1,"maximum":10000},"producer_sequence_window":{"type":"integer","minimum":1,"maximum":100000},
         "ordering_buffer":{"type":"integer","minimum":1,"maximum":10000},"replay_suffix":{"type":"integer","minimum":1,"maximum":100000}}},
     "issuer":{"type":"string","minLength":1},"approval_reference":{"type":"string","minLength":1},
+    "settlement_exceptions":{"type":"object","additionalProperties":{"type":"object","additionalProperties":false,
+      "required":["exception_profile_id","version","precision","reason","approval_reference","effective_from","effective_until"],
+      "properties":{"exception_profile_id":{"type":"string","minLength":1},"version":{"type":"string","minLength":1},
+        "precision":{"type":"integer","minimum":0,"maximum":9},"reason":{"type":"string","minLength":1},
+        "approval_reference":{"type":"string","minLength":1},"effective_from":{"type":"string","format":"date-time"},
+        "effective_until":{"type":"string","format":"date-time"}}}},
     "profile_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"}
   }
 }
