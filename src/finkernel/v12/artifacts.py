@@ -102,9 +102,13 @@ class LoadedExecutionArtifacts:
     cca: CompiledContractArtifact
     cca_value: Mapping[str, Any]
 
-    @staticmethod
-    def verify_cca(value: Mapping[str, Any]) -> bool:
-        return verify_cca_hash(value)
+    source_contract_hash: str
+
+    def verify_cca(self, value: Mapping[str, Any]) -> bool:
+        return (
+            value.get("source_contract_hash") == self.source_contract_hash
+            and verify_cca_hash(value)
+        )
 
 
 def load_execution_artifacts(
@@ -115,7 +119,7 @@ def load_execution_artifacts(
     ordering_policy_path: str | Path,
     cca_path: str | Path,
     execution_time: str,
-    source_text: str | None = None,
+    source_text: str,
 ) -> LoadedExecutionArtifacts:
     """Load and verify the complete immutable profile/CCA/artifact set.
 
@@ -138,7 +142,7 @@ def load_execution_artifacts(
     ordering_digest = _verify_domain_artifact(
         ordering, "ordering_policy_hash", ORDERING_DOMAIN, "ordering_policy"
     )
-    if not verify_cca_hash(cca, source_text):
+    if not isinstance(source_text, str) or not verify_cca_hash(cca, source_text):
         fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_hash_or_source_hash_verification_failed")
 
     required_registry = {
@@ -243,4 +247,5 @@ def load_execution_artifacts(
         ordering_policy=_freeze(ordering),
         cca=CompiledContractArtifact(_freeze(cca)),
         cca_value=_freeze(cca),
+        source_contract_hash=cca["source_contract_hash"],
     )
