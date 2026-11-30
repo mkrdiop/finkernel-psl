@@ -31,7 +31,8 @@ def make_calendar():
 
 def make_event(kind, day, source, payload, sequence):
     return build_event(event_kind=kind, contract_hash="a" * 64,
-        effective_date=day, source_reference=source, payload=payload, sequence=sequence)
+        effective_date=day, source_reference=source,
+        payload={**payload, "calendar_bundle_hash": make_calendar().content_hash}, sequence=sequence)
 
 
 def test_observation_plan_uses_versioned_calendar_and_anchored_schedule():
