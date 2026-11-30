@@ -531,10 +531,12 @@ def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
 
 
 def validate_profile(profile: Mapping[str, Any]) -> str:
-    required = {"profile_id", "profile_schema_version", "SET", "day_count_conventions", "currency_registry_id",
+    required = {"profile_id", "profile_schema_version", "SET", "supported_psl_version", "supported_cca_schema_version",
+                "day_count_conventions", "currency_registry_id",
                 "currency_registry_hash", "currency_registry_version", "currency_registry", "calendar_id", "calendar_version",
-                "calendar_hash", "ordering_policy_id", "ordering_policy_version", "ordering_policy_hash", "cca_id", "cca_hash",
-                "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
+                "calendar_hash", "ordering_policy_id", "ordering_policy_version", "ordering_policy_hash",
+                "settlement_policy_id", "settlement_policy_version", "settlement_policy_hash",
+                "cca_id", "cca_hash", "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
                 "resource_limits", "effective_from", "effective_until", "profile_hash"}
     if required - set(profile):
         fail("INVALID_PROFILE", "PROFILE", "profile_fields_missing")
@@ -542,6 +544,8 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
         fail("UNSUPPORTED_VERSION_TUPLE", "PROFILE", "profile_set_mismatch")
     if profile["profile_schema_version"] != "1.2":
         fail("INVALID_PROFILE", "PROFILE", "unsupported_profile_schema_version")
+    if profile["supported_psl_version"] != "PSL/1.1" or profile["supported_cca_schema_version"] != "1.2":
+        fail("UNSUPPORTED_VERSION_TUPLE", "PROFILE", "unsupported_profile_language_or_cca_schema")
     if not profile["day_count_conventions"] or not set(profile["day_count_conventions"]) <= {"ACT/360", "ACT/365F"}:
         fail("INVALID_PROFILE", "PROFILE", "unsupported_profile_day_count_policy")
     actual = profile_hash(profile)
@@ -551,7 +555,7 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
         fail("INVALID_PROFILE", "PROFILE", "currency_registry_or_feature_registry_invalid")
     if len(profile["supported_feature_ids"]) != len(set(profile["supported_feature_ids"])):
         fail("INVALID_PROFILE", "PROFILE", "duplicate_supported_feature_id")
-    for hash_field in ("currency_registry_hash", "calendar_hash", "ordering_policy_hash", "cca_hash"):
+    for hash_field in ("currency_registry_hash", "calendar_hash", "ordering_policy_hash", "settlement_policy_hash", "cca_hash"):
         if not re.fullmatch(r"[0-9a-f]{64}", str(profile[hash_field])):
             fail("INVALID_PROFILE", "PROFILE", "invalid_pinned_artifact_hash", hash_field)
     if not isinstance(profile["resource_limits"], Mapping):
