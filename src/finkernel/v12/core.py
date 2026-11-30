@@ -852,6 +852,8 @@ class FIR12Runtime:
         if period in state.setdefault("coupon_results", {}):
             fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_result_period_already_resolved")
         coupon_rules = cca["normalized_rules"]["coupon"]
+        if event["effective_date"] != state["accrual_components"][period]["accrual_end"]:
+            fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "coupon_result_date_must_match_observation_date")
         if payload["rule_feature_id"] != coupon_rules["feature_id"] or state["accrual_components"][period]["coupon_feature_id"] != coupon_rules["feature_id"]:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "coupon_result_feature_binding_mismatch")
         state.setdefault("coupon_results", {})[period] = {
@@ -895,6 +897,10 @@ class FIR12Runtime:
         observation = state.setdefault("observations", {}).get(payload["observation_reference"])
         if observation is None:
             fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "autocall_observation_missing")
+        if payload["observation_reference"] not in payload["source_observations"]:
+            fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "autocall_result_omits_trigger_observation")
+        if event["effective_date"] != observation["effective_date"]:
+            fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "autocall_result_date_mismatch")
         autocall_rules = cca["normalized_rules"].get("autocall")
         if not autocall_rules or payload["trigger_feature_id"] != autocall_rules["trigger_feature_id"] or payload["redemption_feature_id"] != autocall_rules["redemption_feature_id"]:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "autocall_feature_binding_mismatch")
