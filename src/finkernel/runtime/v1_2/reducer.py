@@ -232,7 +232,7 @@ class FIR12Runtime:
         event_ref=({"event_id":event.event_id,"event_hash":event.event_hash},)
         combined={item["event_id"]:item for item in (*prior_refs,*refs,*event_ref)}
         source_refs=tuple(combined[key] for key in sorted(combined))
-        balance_id=hashlib.sha256((event.event_id+"|coupon-memory|"+amount.numerator+"/"+amount.denominator).encode()).hexdigest()[:32]
+        balance_id=hashlib.sha256((event.event_hash+"|coupon-memory|"+amount.numerator+"/"+amount.denominator).encode()).hexdigest()[:32]
         record=CouponMemoryBalance.create(balance_id=balance_id,contract_id=self.cca.source_contract_id,
           contract_hash=self.cca.compiled_contract_hash,cca_id=self.cca.cca_id,cca_hash=self.cca.content_hash,
           profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,
