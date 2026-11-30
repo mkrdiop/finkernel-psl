@@ -675,11 +675,24 @@ class CompiledContractArtifact:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_calendar_mismatch")
         if self.value["compiled_contract_hash"] != profile["cca_hash"] or self.value["compiled_contract_id"] != profile["cca_id"]:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_profile_binding_mismatch")
+        if any(not isinstance(self.value[field], str) or not self.value[field].strip()
+               for field in ("source_contract_id", "compiler_name", "compiler_version", "compiler_build", "compiled_contract_id")):
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_identity_or_compiler_metadata_invalid")
         notional = RationalAmount.from_mapping(self.value["exact_notional"])
         if notional.currency != self.value["currency"]:
             fail("CURRENCY_MISMATCH", "RUNTIME", "cca_notional_currency_mismatch")
-        ExactRatio.from_decimal(self.value["exact_rate"])
+        notional_source = RationalAmount.from_decimal(self.value["exact_notional_source"], self.value["currency"])
+        if notional_source != notional:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_notional_source_mismatch")
+        rate = ExactRatio.from_decimal(self.value["exact_rate"])
+        rate_source = ExactRatio.from_decimal(self.value["exact_rate_source"])
+        if rate != rate_source:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_rate_source_mismatch")
         coupon_rules = self.value["normalized_rules"]["coupon"]
+        if coupon_rules.get("annual_rate") != self.value["exact_rate_source"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_coupon_rate_binding_mismatch")
+        if coupon_rules.get("memory_enabled") is not False:
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_coupon_memory_not_supported")
         precision_policy = profile["settlement_precision"]
         profile_precision = (precision_policy.get(self.value["currency"])
                              if isinstance(precision_policy, Mapping) else precision_policy)
@@ -696,8 +709,12 @@ class CompiledContractArtifact:
         normalized = self.value["normalized_rules"]
         if not isinstance(normalized, Mapping) or not isinstance(normalized.get("coupon"), Mapping) or not isinstance(normalized.get("capital_protection"), Mapping):
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_normalized_feature_sections_missing")
-        if normalized["coupon"].get("feature_id") not in self.value["stable_feature_ids"] or normalized["capital_protection"].get("feature_id") not in self.value["stable_feature_ids"]:
+        if normalized["coupon"].get("feature_id") not in self.value["stable_feature_ids"] or normalized["capital_protection"].get("feature_id") not in self.value["stable_feature_ids"] or normalized.get("maturity", {}).get("feature_id") not in self.value["stable_feature_ids"]:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_feature_binding_invalid")
+        if normalized.get("reference", {}).get("aggregation", "").lower() != "worst_of" or normalized.get("performance", {}).get("formula") != "price_over_initial":
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_reference_or_performance_formula_unsupported")
+        if normalized.get("autocall") is not None and normalized["autocall"].get("feature_id") not in self.value["stable_feature_ids"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_autocall_feature_binding_invalid")
         unsupported = set(self.value["stable_feature_ids"]) - set(profile.get("supported_feature_ids", ()))
         if unsupported:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_feature_not_supported",
