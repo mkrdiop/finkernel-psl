@@ -188,7 +188,8 @@ class FIR12Runtime:
                 graph.add_edge("AGGREGATES","memory-balance:"+previous.balance_id,node)
         for record in state.records[record_count:]:
             node="obligation:"+record.record_id
-            graph.add_node(node,"OBLIGATION",{"record_hash":record.record_hash,"record_type":record.record_type})
+            graph.add_node(node,"OBLIGATION",{"record_hash":record.record_hash,"record_type":record.record_type,
+                "reason":record.fields.get("reason"),"coupon_period_id":record.fields.get("coupon_period_id")})
             graph.add_edge("COMPILED_FROM","contract:"+self.cca.source_contract_id,node)
             graph.add_edge("USES_CCA","cca:"+self.cca.cca_id,node)
             graph.add_edge("USES_PROFILE","profile:"+self.profile.profile_id,node)
