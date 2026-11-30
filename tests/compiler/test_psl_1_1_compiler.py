@@ -2,11 +2,14 @@ from pathlib import Path
 
 import pytest
 
+from finkernel.psl.compiler.compiler import PSLCompiler
 from finkernel.psl.v1_1 import PSL11Compiler
 from finkernel.psl.v1_1.ast import PSL11DocumentAST
 
 
+REPO_ROOT = Path(__file__).parents[2]
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "psl_1_1_phoenix.yaml"
+PSL10_FIXTURE = REPO_ROOT / "examples" / "phoenix_autocall_worst_of" / "phoenix_autocall.yaml"
 
 
 def _source() -> str:
@@ -27,6 +30,11 @@ def test_phoenix_psl_11_compiles_to_typed_immutable_ast():
     )
     with pytest.raises(TypeError):
         result.document.product["name"] = "mutated"
+
+
+def test_frozen_phoenix_psl_10_still_compiles_with_original_compiler():
+    result = PSLCompiler().compile(PSL10_FIXTURE.read_text(encoding="utf-8"))
+    assert result.success, result.diagnostics
 
 
 def test_psl_11_compiler_rejects_psl_10_without_fallback():
