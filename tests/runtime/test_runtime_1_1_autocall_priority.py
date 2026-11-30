@@ -37,7 +37,7 @@ def run(priority, policy="pay_all"):
     c, cal = contract_with(priority=priority, autocall_coupon_policy=policy), calendar()
     source = c.execution_terms.performance.initial_fixing_source
     events = EventStream((
-        event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}}, 0),
+        event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}}, 0),
         event("OBSERVATION_FIXING", "2027-04-15", "obs-1",
             {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"},
              "accrual_start_date": "2027-01-15", "observation_index": 1}, 1),
@@ -46,7 +46,7 @@ def run(priority, policy="pay_all"):
              "accrual_start_date": "2027-04-15", "observation_index": 2}, 2),
     ))
     return reduce_lifecycle(contract=c, contract_hash="b" * 64, events=events,
-        initial_fixings={source: {}}, calendar_bundle=cal,
+        initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}}, calendar_bundle=cal,
         expected_calendar_bundle_hash=cal.content_hash)
 
 
