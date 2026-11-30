@@ -7,9 +7,9 @@ from jsonschema import Draft202012Validator
 from pydantic import TypeAdapter, ValidationError
 
 from finkernel.fir.v1_1 import (
-    FIR11Contract, FIR11DocumentEnvelope, FIR11LifecycleRecord,
-    canonical_contract_json, canonical_json, compute_configuration_hash,
-    compute_contract_hash, compute_record_hash,
+    FIR11DocumentEnvelope, FIR11LifecycleRecord, canonical_contract_json,
+    canonical_json, compute_configuration_hash, compute_contract_hash,
+    compute_record_hash,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -115,9 +115,12 @@ def test_document_envelope_schema_and_typed_model_validate():
 
 def test_document_contract_and_configuration_hash_domains_are_independent():
     contract = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    config_a = {"calendar_data_version": "2027a"}
-    config_b = {"calendar_data_version": "2027b"}
-    assert compute_contract_hash(contract) == compute_contract_hash(contract)
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
+    config_a = {"calendar_data_version": "2027a", "valuation_profile": "official-close"}
+    config_b = {"calendar_data_version": "2027b", "valuation_profile": "official-close"}
+    contract_hash = compute_contract_hash(contract)
+    assert contract_hash == vectors["contract"]["sha256"]
+    assert compute_configuration_hash(config_a) == vectors["configuration"]["sha256"]
     assert compute_configuration_hash(config_a) != compute_configuration_hash(config_b)
     envelope = document_envelope(contract, config_a)
     envelope["configuration"] = config_b
