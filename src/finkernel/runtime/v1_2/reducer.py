@@ -361,7 +361,8 @@ class FIR12Runtime:
                     original_obligation_ref:dict[str,str]|None=None)->FIR12Record:
         if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","obligation currency differs from CCA")
         self._check_amount_limits(amount,input_value=False)
-        record_id=hashlib.sha256((event.event_hash+"|"+record_type+"|"+reason+"|"+lifecycle_cause).encode()).hexdigest()[:32]
+        record_seed="|".join((event.event_hash,record_type,reason,lifecycle_cause,amount.numerator,amount.denominator,amount.currency))
+        record_id=hashlib.sha256(record_seed.encode()).hexdigest()[:32]
         record=create_obligation(record_type=record_type,record_id=record_id,contract_id=self.cca.source_contract_id,
           contract_hash=self.cca.compiled_contract_hash,cca_id=self.cca.cca_id,cca_hash=self.cca.content_hash,
           profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,created_at=event.event_time,
