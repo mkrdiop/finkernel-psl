@@ -1,7 +1,7 @@
 # FIR/1.2 — Integrated Contract Resolution Addendum
 
 **Document:** FIR-1.2-ICR/1.0  
-**Status:** Proposed documentary resolution; subject to Project Owner formal validation.  
+**Status:** Formally validated by the Project Owner on 2026-11-30 as an integrated documentary contract resolution.  
 **Scope:** Cross-document clarifications for FIR/1.2 and its five companion contracts.  
 **Implementation and test execution:** NOT AUTHORIZED.
 
@@ -113,3 +113,8 @@ A vector is normative only when its exact fixture, expected outcome, canonical b
 ## 8. Non-authorization
 
 These documentary resolutions do not authorize code changes, implementation, test implementation or execution, PR, merge, baseline promotion, tagging/release, migration, deployment, external persistence, settlement execution, production qualification, M2 closure or M3 activation. Each remains a separate Project Owner gate.
+
+
+## Formal validation record
+
+The Project Owner formally validated this integrated documentary resolution on 2026-11-30. This validates the documentary contracts and design decisions only. It does not authorize implementation, test implementation or execution, PR, merge, baseline promotion, tag/release, migration, deployment, external persistence, settlement execution, runtime transition, M2 closure or M3 activation. The conformance corpus fixtures and verified digests remain to be materialized before any conformance claim.
