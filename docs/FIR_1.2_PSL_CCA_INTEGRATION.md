@@ -56,6 +56,8 @@ The source_contract_hash is SHA-256 over the exact UTF-8 PSL source after CRLF i
 - ACT_360 or ACT_365F; mapped to ACT/360 or ACT/365F.
 - Local currency only; product, notional, settlement and underlying currencies must match.
 - Observation and settlement calendars must be identical and explicitly versioned.
+- PSL same-date priority must match the FK-EVENT/1.2 order: coupon, autocall, capital redemption.
+- Settlement precision must equal the pinned currency registry minor-unit precision; custom precision exceptions require a separately versioned artifact and are not yet supported.
 - Autocall and maturity coupon-memory disposition must be forfeit.
 
 Memory accumulation, FX conversion, quanto, cross-currency, multiple coupon/autocall/capital components and other reference aggregations fail closed. Coupon eligibility and autocall trigger decisions are represented by upstream result events. The runtime validates feature bindings, exact coupon accrual, autocall redemption fraction and the exact worst-of maturity formula; it does not authenticate upstream producer authority or act as a pricing/market-data engine.
