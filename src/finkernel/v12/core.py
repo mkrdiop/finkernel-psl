@@ -342,7 +342,9 @@ def _utc_timestamp(value: Any, field: str) -> datetime:
     return parsed
 
 
-def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_hash: str) -> str:
+def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_hash: str,
+                   limits: Mapping[str, int] | None = None) -> str:
+    effective_limits = {**HARD_LIMITS, **dict(limits or {})}
     missing = EVENT_REQUIRED - set(event)
     allowed = EVENT_REQUIRED | {"contract_observation_sequence", "same_observation_group"} | EVENT_TRANSPORT_FIELDS
     unknown = set(event) - allowed
@@ -437,9 +439,9 @@ def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_has
             fail("INVALID_EVENT_SCHEMA", "EVENT", "untriggered_autocall_must_not_have_amount")
     if event["event_type"] == "CORRECTION" and payload.get("action") not in {"SUPERSEDE", "REVERSE"}:
         fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_correction_action")
-    if len(canonical_bytes({k: v for k, v in event.items() if k != "event_hash"})) > HARD_LIMITS["event_bytes"]:
+    if len(canonical_bytes({k: v for k, v in event.items() if k != "event_hash"})) > effective_limits["event_bytes"]:
         fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_envelope_limit")
-    if len(canonical_bytes(payload)) > HARD_LIMITS["event_payload_bytes"]:
+    if len(canonical_bytes(payload)) > effective_limits["event_payload_bytes"]:
         fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_payload_limit")
     digest = event_hash(event)
     if event["event_hash"] != digest:
@@ -448,16 +450,18 @@ def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_has
 
 
 def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
-                 pinned_profile_hash: str, same_observation_groups: set[tuple[int, str]] | None = None
+                 pinned_profile_hash: str, same_observation_groups: set[tuple[int, str]] | None = None,
+                 limits: Mapping[str, int] | None = None
                  ) -> tuple[Mapping[str, Any], ...]:
-    if len(events) > HARD_LIMITS["batch_events"]:
+    effective_limits = {**HARD_LIMITS, **dict(limits or {})}
+    if len(events) > effective_limits["batch_events"]:
         fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_batch_limit")
     groups = same_observation_groups or set()
     seen_identity: dict[tuple[str, str], str] = {}
     streams: dict[tuple[str, str, str, str], list[Mapping[str, Any]]] = {}
     unique: list[Mapping[str, Any]] = []
     for event in events:
-        digest = validate_event(event, profile_id, pinned_profile_hash)
+        digest = validate_event(event, profile_id, pinned_profile_hash, effective_limits)
         identity = (event["producer_namespace"], event["event_id"])
         prior = seen_identity.get(identity)
         if prior is not None:
@@ -470,7 +474,7 @@ def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
         unique.append(event)
     for stream_key, stream_events in streams.items():
         ordered = sorted(stream_events, key=lambda item: item["producer_sequence"])
-        if len(ordered) > HARD_LIMITS["sequence_window"]:
+        if len(ordered) > effective_limits["sequence_window"]:
             fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "producer_sequence_window_limit")
         expected = 1
         for item in ordered:
@@ -893,7 +897,7 @@ class FIR12Runtime:
                 fail("PROFILE_BOUNDARY_CROSSED", "PROFILE", "event_outside_profile_effective_interval")
         group_rows = cca.value.get("normalized_rules", {}).get("same_observation_groups", [])
         same_groups = {(int(row["sequence"]), str(row["group_id"])) for row in group_rows}
-        ordered = order_events(events, profile["profile_id"], pinned_hash, same_groups)
+        ordered = order_events(events, profile["profile_id"], pinned_hash, same_groups, profile["resource_limits"])
         state = copy.deepcopy(dict(initial_state or {}))
         obligations: list[Mapping[str, Any]] = []
         transitions: list[Mapping[str, Any]] = []
