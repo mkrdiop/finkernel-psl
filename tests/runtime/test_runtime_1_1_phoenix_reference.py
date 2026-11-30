@@ -5,10 +5,12 @@ FK-RUNTIME/1.1 event builder/reducer. They do not alter PSL/FIR 1.0 artifacts.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from finkernel.fir.v1_1.models import FIR11Contract
 from finkernel.runtime.scheduler import CalendarBundle, CalendarDefinition
+from finkernel.runtime.v1_1.events import EventStream
 from finkernel.runtime.v1_1.calendar import (
     build_lifecycle_event_stream,
     build_observation_plan,
@@ -174,3 +176,41 @@ def test_phoenix_reference_stream_and_reduction_are_deterministic_and_replay_saf
     )
     assert replay.state == result_a.state
     assert replay.replayed_event_ids == tuple(event.event_id for event in stream_b.events)
+
+
+
+def test_phoenix_autocall_terminates_integrated_contract_stream():
+    contract = phoenix_contract()
+    calendar = phoenix_calendar()
+    observations = reference_fixings(contract, "0.80")
+    first_two = build_lifecycle_event_stream(
+        contract,
+        CONTRACT_HASH,
+        calendar,
+        INITIAL_FIXINGS,
+        observations,
+        expected_hash=calendar.content_hash,
+    )
+    # The second observation reaches the autocall trigger. Later scheduled
+    # events are intentionally not submitted after terminal product status.
+    events = EventStream(tuple(
+        event for event in first_two.events
+        if event.event_kind == "INITIAL_FIXING"
+        or (event.event_kind == "OBSERVATION_FIXING"
+            and json.loads(event.payload_json).get("observation_index") <= 2)
+    ))
+    result = reduce_lifecycle(
+        contract=contract,
+        contract_hash=CONTRACT_HASH,
+        events=events,
+        initial_fixings=INITIAL_FIXINGS,
+        calendar_bundle=calendar,
+        expected_calendar_bundle_hash=calendar.content_hash,
+    )
+
+    assert result.state.status == "TERMINATED_AUTOCALL"
+    assert len(result.state.obligations) == 1
+    assert len(result.state.principal_obligations) == 1
+    assert result.state.principal_obligations[0].exact_amount == "100000"
+    assert result.state.coupon_memory == "0"
+    assert result.state.principal_obligations[0].provenance.source_event_id == events.events[-1].event_id
