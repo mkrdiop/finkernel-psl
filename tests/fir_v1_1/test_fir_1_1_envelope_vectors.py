@@ -125,11 +125,11 @@ def test_document_contract_and_configuration_hash_domains_are_independent():
     envelope = document_envelope(contract, config_a)
     envelope["configuration"] = config_b
     with pytest.raises(ValidationError):
-        FIR11DocumentEnvelope.model_validate(envelope)
+        FIR11DocumentEnvelope.model_validate_json(json.dumps(envelope))
     envelope = document_envelope(contract, config_a)
     envelope["contract_hash"] = "c" * 64
     with pytest.raises(ValidationError):
-        FIR11DocumentEnvelope.model_validate(envelope)
+        FIR11DocumentEnvelope.model_validate_json(json.dumps(envelope))
 
 def test_document_envelope_rejects_missing_or_cross_version_provenance():
     contract = json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -140,7 +140,7 @@ def test_document_envelope_rejects_missing_or_cross_version_provenance():
     envelope = document_envelope(contract, {})
     envelope["event_schema_version"] = "FK-EVENT/1.0"
     with pytest.raises(ValidationError):
-        FIR11DocumentEnvelope.model_validate(envelope)
+        FIR11DocumentEnvelope.model_validate_json(json.dumps(envelope))
 
 def test_contract_and_all_lifecycle_hashes_match_immutable_golden_vectors():
     vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
@@ -168,8 +168,8 @@ def test_lifecycle_provenance_hash_and_identity_mismatches_fail_closed():
     record = copy.deepcopy(lifecycle_records()[0])
     record["provenance"]["source_event_hash"] = "not-a-hash"
     with pytest.raises(ValidationError):
-        adapter.validate_python(record)
+        adapter.validate_json(json.dumps(record))
     record = copy.deepcopy(lifecycle_records()[0])
     del record["provenance"]
     with pytest.raises(ValidationError):
-        adapter.validate_python(record)
+        adapter.validate_json(json.dumps(record))
