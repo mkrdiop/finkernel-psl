@@ -48,6 +48,8 @@ The integration uses the existing PSL compiler source-digest convention and the 
 | Execution profile | FK-EXEC-PROFILE/1.2 | profile_hash |
 
 The source_contract_hash is SHA-256 over the exact UTF-8 PSL source after CRLF is normalized to LF, matching the existing compiler's source hashing convention. Artifact loading requires the original PSL source text and verifies this source hash before returning a CCA. The CCA and artifact domain prefixes above are the implementation's explicit content-addressing bindings; external artifact producers must use these exact bytes and canonicalization rules.
+
+The loader's JSON artifact shapes are explicit: the currency registry contains registry_id, version, source_authority, publication_date, effective_date and a currencies map whose entries contain alpha_code, minor_unit_precision and ACTIVE/WITHDRAWN status. The calendar contains calendar_id, version, IANA timezone, weekend_days as unique integers (Monday=0 through Sunday=6), sorted ISO holiday_dates and exceptional_working_days, source_authority and publication_date. The event-order policy pins the exact eight-key ordering sequence and family-priority map. The settlement policy contains policy_id, version, currency, precision, permitted rounding_modes, default_rounding_mode and a half-open UTC effective interval.
 ## 4. Currently supported PSL/1.1 subset
 
 - Exactly one memory_coupon component with memory disabled.
