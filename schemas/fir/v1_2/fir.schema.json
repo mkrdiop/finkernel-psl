@@ -16,7 +16,7 @@
       "properties":{"event_id":{"type":"string","minLength":1},"event_hash":{"$ref":"#/$defs/sha256"}}},
     "baseRecord":{"type":"object","required":["record_type","record_id","record_schema_version","contract_id","contract_content_hash",
       "cca_id","cca_hash","profile_id","profile_hash","set","created_at","source_event_refs","provenance_root","record_hash"],
-      "properties":{"record_id":{"$ref":"#/$defs/recordId"},"record_schema_version":{"const":"FIR-RECORD/1.2"},
+      "properties":{"record_type":{"enum":["PaymentObligation","RefundObligation","PrincipalPaymentObligation"]},"record_id":{"$ref":"#/$defs/recordId"},"record_schema_version":{"const":"FIR-RECORD/1.2"},
         "contract_id":{"type":"string","minLength":1},"contract_content_hash":{"$ref":"#/$defs/sha256"},
         "cca_id":{"type":"string","minLength":1},"cca_hash":{"$ref":"#/$defs/sha256"},
         "profile_id":{"type":"string","minLength":1},"profile_hash":{"$ref":"#/$defs/sha256"},"set":{"$ref":"#/$defs/set"},
@@ -44,9 +44,9 @@
         "principal_trigger_kind":{"enum":["MATURITY","AUTOCALL"]}}}
   },
   "oneOf":[
-    {"allOf":[{"$ref":"#/$defs/obligationCommon"},{"type":"object","properties":{"record_type":{"const":"PaymentObligation"},"reason":{"type":"string","minLength":1}},"required":["record_type","reason"],"additionalProperties":false}]},
-    {"allOf":[{"$ref":"#/$defs/obligationCommon"},{"type":"object","properties":{"record_type":{"const":"RefundObligation"},"reason":{"type":"string","minLength":1}},"required":["record_type","reason","original_obligation_ref"],"additionalProperties":false}]},
-    {"allOf":[{"$ref":"#/$defs/obligationCommon"},{"type":"object","properties":{"record_type":{"const":"PrincipalPaymentObligation"},"source_principal_ref":{"type":"object"},"principal_trigger_kind":{"enum":["MATURITY","AUTOCALL"]}},"required":["record_type","source_principal_ref","principal_trigger_kind"],"additionalProperties":false}]},
+    {"allOf":[{"$ref":"#/$defs/obligationCommon"},{"type":"object","properties":{"record_type":{"const":"PaymentObligation"},"reason":{"type":"string","minLength":1}},"required":["record_type","reason"]}],"unevaluatedProperties":false},
+    {"allOf":[{"$ref":"#/$defs/obligationCommon"},{"type":"object","properties":{"record_type":{"const":"RefundObligation"},"reason":{"type":"string","minLength":1}},"required":["record_type","reason","original_obligation_ref"]}],"unevaluatedProperties":false},
+    {"allOf":[{"$ref":"#/$defs/obligationCommon"},{"type":"object","properties":{"record_type":{"const":"PrincipalPaymentObligation"},"source_principal_ref":{"type":"object"},"principal_trigger_kind":{"enum":["MATURITY","AUTOCALL"]}},"required":["record_type","source_principal_ref","principal_trigger_kind"]}],"unevaluatedProperties":false},
     {"type":"object","additionalProperties":false,"required":["record_type","record_id","record_schema_version","contract_id","contract_content_hash",
       "cca_id","cca_hash","profile_id","profile_hash","set","currency","exact_amount","as_of","created_at","source_event_refs","provenance_root","record_hash"],
       "properties":{"record_type":{"const":"CouponMemoryBalance"},"record_id":{"$ref":"#/$defs/recordId"},
