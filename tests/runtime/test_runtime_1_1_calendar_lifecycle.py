@@ -57,7 +57,7 @@ def test_business_day_settlement_and_existing_obligation_survives_maturity():
         {"performances": {"NKY": "0.80", "SPX": "0.80", "SX5E": "0.80"}}, 2)
     stream = EventStream((initial, obs, maturity))
     result = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
-        events=stream, initial_fixings={source: {"NKY": "100"}},
+        events=stream, initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
         calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash)
     assert result.state.status == "MATURED"
     assert len(result.state.obligations) == 1
@@ -70,12 +70,12 @@ def test_business_day_settlement_and_existing_obligation_survives_maturity():
 def test_replay_is_idempotent_and_retains_event_hashes():
     contract, calendar = make_contract(), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
-    event = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}}, 0)
+    event = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}}, 0)
     first = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
-        events=EventStream((event,)), initial_fixings={source: {}},
+        events=EventStream((event,)), initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
         calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash)
     second = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
-        events=EventStream((event,)), initial_fixings={source: {}},
+        events=EventStream((event,)), initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
         calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash,
         state=first.state)
     assert second.state == first.state
@@ -85,15 +85,15 @@ def test_replay_is_idempotent_and_retains_event_hashes():
 def test_replay_collision_is_rejected():
     contract, calendar = make_contract(), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
-    event = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}}, 0)
+    event = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}}, 0)
     first = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
-        events=EventStream((event,)), initial_fixings={source: {}},
+        events=EventStream((event,)), initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
         calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash)
     collision = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "999"}}, 0)
     object.__setattr__(collision, "event_id", event.event_id)
     with pytest.raises(LifecycleError, match="different event hash"):
         reduce_lifecycle(contract=contract, contract_hash="a" * 64,
-            events=EventStream((collision,)), initial_fixings={source: {}},
+            events=EventStream((collision,)), initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
             calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash,
             state=first.state)
 
@@ -115,7 +115,7 @@ def test_maturity_disposition_is_explicit_and_evidenced(action, expected_obligat
     raw["execution_terms"]["maturity_redemption"]["coupon_memory_disposition"]["action"] = action
     contract, calendar = FIR11Contract.model_validate(raw), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
-    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}})
+    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}})
     observation = make_event("OBSERVATION_FIXING", "2027-04-15", "obs-1",
         {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"},
          "accrual_start_date": "2027-01-15", "observation_index": 1})
@@ -123,7 +123,7 @@ def test_maturity_disposition_is_explicit_and_evidenced(action, expected_obligat
         {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"}})
     result = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
         events=EventStream((initial, observation, maturity)),
-        initial_fixings={source: {}}, calendar_bundle=calendar,
+        initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}}, calendar_bundle=calendar,
         expected_calendar_bundle_hash=calendar.content_hash)
     assert len(result.state.obligations) == expected_obligations
     assert result.state.disposition.action == action
@@ -154,11 +154,11 @@ def test_event_stream_is_generated_from_contract_schedule_and_fixing_snapshots()
 def test_contract_derived_observation_date_is_enforced():
     contract, calendar = make_contract(), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
-    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}})
+    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}})
     wrong = make_event("OBSERVATION_FIXING", "2027-04-16", "obs-1",
         {"performances": {"NKY": "0.8", "SPX": "0.8", "SX5E": "0.8"},
          "accrual_start_date": "2027-01-15", "observation_index": 1})
     with pytest.raises(LifecycleError, match="contract-derived schedule"):
         reduce_lifecycle(contract=contract, contract_hash="a" * 64,
-            events=EventStream((initial, wrong)), initial_fixings={source: {}},
+            events=EventStream((initial, wrong)), initial_fixings={source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
             calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash)
