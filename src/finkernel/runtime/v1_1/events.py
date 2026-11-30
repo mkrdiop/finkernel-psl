@@ -50,6 +50,20 @@ class RuntimeEvent:
             raise ValueError("Event sequence must be non-negative")
         if canonical_event_json(json.loads(self.payload_json)) != self.payload_json:
             raise ValueError("Event payload must be canonical JSON")
+        identity = {
+            "event_schema_version": self.event_schema_version,
+            "event_kind": self.event_kind,
+            "contract_hash": self.contract_hash,
+            "effective_date": self.effective_date,
+            "source_reference": self.source_reference,
+            "payload": json.loads(self.payload_json),
+            "sequence": self.sequence,
+        }
+        identity_bytes = (b"FINKERNEL" + bytes([0]) + EVENT_SCHEMA_VERSION.encode()
+                          + bytes([0]) + b"IDENTITY" + bytes([0])
+                          + canonical_event_json(identity).encode("utf-8"))
+        if hashlib.sha256(identity_bytes).hexdigest() != self.event_id:
+            raise ValueError("Event ID does not match its canonical identity")
 
     @property
     def event_hash(self) -> str:
