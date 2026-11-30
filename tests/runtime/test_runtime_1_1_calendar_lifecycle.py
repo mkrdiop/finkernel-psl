@@ -6,7 +6,7 @@ import pytest
 
 from finkernel.fir.v1_1.models import FIR11Contract
 from finkernel.runtime.scheduler import CalendarBundle, CalendarDefinition
-from finkernel.runtime.v1_1.calendar import build_observation_plan
+from finkernel.runtime.v1_1.calendar import build_observation_plan, build_lifecycle_event_stream
 from finkernel.runtime.v1_1.events import EventStream, build_event
 from finkernel.runtime.v1_1.reducer import LifecycleError, RuntimeState, reduce_lifecycle
 
@@ -129,3 +129,36 @@ def test_maturity_disposition_is_explicit_and_evidenced(action, expected_obligat
     assert result.state.disposition.action == action
     assert result.state.disposition.forfeited_amount == expected_forfeited
     assert result.state.coupon_memory == "0"
+
+
+def test_event_stream_is_generated_from_contract_schedule_and_fixing_snapshots():
+    contract, calendar = make_contract(), make_calendar()
+    plan = build_observation_plan(contract, calendar, expected_hash=calendar.content_hash)
+    source = contract.execution_terms.performance.initial_fixing_source
+    observations = {
+        slot.effective_date: {"NKY": "0.95", "SPX": "0.96", "SX5E": "0.97"}
+        for slot in plan
+    }
+    stream = build_lifecycle_event_stream(
+        contract, "c" * 64, calendar,
+        {source: {"NKY": "100", "SPX": "100", "SX5E": "100"}},
+        observations, expected_hash=calendar.content_hash,
+    )
+    assert len(stream.events) == len(plan) + 2
+    assert stream.events[0].event_kind == "INITIAL_FIXING"
+    assert stream.events[-1].event_kind == "MATURITY_REDEMPTION"
+    assert all(json.loads(event.payload_json)["calendar_bundle_hash"] == calendar.content_hash
+               for event in stream.events)
+
+
+def test_contract_derived_observation_date_is_enforced():
+    contract, calendar = make_contract(), make_calendar()
+    source = contract.execution_terms.performance.initial_fixing_source
+    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}})
+    wrong = make_event("OBSERVATION_FIXING", "2027-04-16", "obs-1",
+        {"performances": {"NKY": "0.8", "SPX": "0.8", "SX5E": "0.8"},
+         "accrual_start_date": "2027-01-15", "observation_index": 1})
+    with pytest.raises(LifecycleError, match="contract-derived schedule"):
+        reduce_lifecycle(contract=contract, contract_hash="a" * 64,
+            events=EventStream((initial, wrong)), initial_fixings={source: {}},
+            calendar_bundle=calendar, expected_calendar_bundle_hash=calendar.content_hash)
