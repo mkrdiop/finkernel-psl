@@ -238,10 +238,6 @@ class FIR12Runtime:
           profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,
           exact_amount=amount,as_of=event.effective_date,created_at=event.event_time,source_event_refs=source_refs,
           provenance_root=hashlib.sha256((self.cca.content_hash+event.event_hash).encode()).hexdigest())
-        from finkernel.fir.v1_2.canonicalizer import canonical_bytes
-        if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
-            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","obligation record exceeds profile byte limit")
-        return record
         state.memory_balances.append(record);state.coupon_memory=amount;state.coupon_memory_record=record
         from finkernel.fir.v1_2.canonicalizer import canonical_bytes
         if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
@@ -334,3 +330,7 @@ class FIR12Runtime:
           source_event_refs=refs,source_principal_ref=source_principal_ref,source_balance_ref=source_balance_ref,
           lifecycle_cause=lifecycle_cause,reason=reason,coupon_period_id=coupon_period_id,
           provenance_root=hashlib.sha256((self.cca.content_hash+event.event_hash).encode()).hexdigest())
+        from finkernel.fir.v1_2.canonicalizer import canonical_bytes
+        if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
+            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","obligation record exceeds profile byte limit")
+        return record
