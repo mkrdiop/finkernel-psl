@@ -1,29 +1,49 @@
 # IP-02 — FIR 1.1 Data Model, Lifecycle Evidence & Canonicalization
 
-**Status:** Initial implementation increment — review and verification pending  
+**Status:** Initial implementation increment verified; IP-02 remains in progress  
 **Branch:** `psl-1.1/ip-00-baseline-freeze`  
-**IP-01 verified baseline:** `72487a378f44b1b8f3b1119855a81299926b55b4`
+**IP-01 verified baseline:** `72487a378f44b1b8f3b1119855a81299926b55b4`  
+**Current verified IP-02 code commit:** `668469d74af5e902550377a069349027568cd8d1`
 
-## Version isolation
-- FIR 1.1 has a distinct schema identifier under `schemas/fir/v1_1/` and `fir_version: "1.1"`.
-- Python models, canonicalization and hashing are isolated under `src/finkernel/fir/v1_1/`.
-- FIR 1.0 schema, models, canonicalizer, hashing, golden fixture and tests are not modified.
-- FIR 1.1 expresses explicit coupon settlement currency/precision/rounding mode and typed maturity coupon-memory disposition.
+## Implemented in this increment
 
-## Typed lifecycle data contracts
-The separate lifecycle-record schema and immutable typed models define coupon-memory balance, payment obligation, settlement evidence and maturity-disposition evidence. Each record has stable identity and provenance linking source event identity/hash, contract hash, PSL/FIR version, runtime/event schema version, canonicalization profile and conformance profile. Payment obligation data preserves exact amount, settlement amount, precision, rounding mode, rounding difference, creation timestamp and due date; settlement evidence records the separate settlement date.
+- Separate FIR 1.1 contract schema under `schemas/fir/v1_1/`, with a distinct schema ID and `fir_version: "1.1"`.
+- Separate lifecycle-record schema for coupon-memory balance, payment obligation, settlement evidence and maturity-disposition evidence.
+- Version-isolated immutable Pydantic models under `src/finkernel/fir/v1_1/`.
+- FIR 1.1 coupon settlement fields: explicit settlement currency, precision and rounding mode (`half_even`, `half_up`, `toward_zero`).
+- Typed `maturity_redemption.coupon_memory_disposition.action` (`pay_all` or `forfeit`).
+- Lifecycle evidence with stable typed record IDs, identity-to-provenance binding, source-event hash, contract hash and independent PSL/FIR/runtime/event/canonicalization/conformance version identifiers.
+- Payment obligations retain exact amount, settlement amount, currency, precision, rounding mode, rounding difference, creation timestamp and due date. Settlement date is recorded separately in settlement evidence.
+- FIR-C14N/1.1 canonicalizer: finite exact decimal strings, no exponent notation, explicit null distinct from omission, compact UTF-8 JSON, sorted object keys, stable ordering for unordered identifier sets, and rejection of floating-point values.
+- SHA-256 hash domains are versioned and distinct for the FIR 1.1 contract and each of the four lifecycle record kinds.
+- Phoenix FIR 1.1 fixture and positive/negative tests, including schema/model validation, immutable records, provenance identity binding, decimal canonicalization, null/omission distinction and hash-domain separation.
+- CI validates FIR 1.1 schemas and runs the dedicated suite alongside existing PSL 1.0/FIR 1.0 regression and runtime suites.
 
-These are data contracts only. Runtime transitions, settlement execution, maturity processing and migration are not implemented in IP-02.
+## Verification — PASS for this increment
 
-## FIR-C14N/1.1
-- Compact UTF-8 JSON, sorted object keys, deterministic scalar encoding.
-- Decimal values are finite base-10 strings without exponent notation; insignificant trailing zeroes normalize.
-- Explicit null is preserved; omitted optional fields remain omitted.
-- Floating-point values and non-string mapping keys are rejected.
-- Unordered underlying collections are sorted by stable identifier; payoff component order and same-date priority remain unchanged.
-- SHA-256 prefixes use the distinct `FINKERNEL\0FIR/1.1\0` domain and separate contract and lifecycle-record domains.
+GitHub Actions run [#247](https://github.com/mkrdiop/finkernel-psl/actions/runs/46431663244) passed on Python 3.10, 3.11 and 3.12. Each matrix job passed:
+- FIR 1.1 and PSL 1.1 schema JSON validation;
+- Python source compilation;
+- existing compiler/schema/golden/property tests;
+- dedicated FIR 1.1 data model and canonicalization tests;
+- frozen PSL 1.0 runtime conformance vectors;
+- existing production scheduler and lifecycle/trace/ledger tests.
 
-## Remaining gate
-Review schema/model parity, canonicalization semantics, provenance and identity, then run dedicated FIR 1.1 tests and the frozen FIR 1.0/PSL 1.0 regression suites. IP-02 remains open until verification passes; IP-03 must not start before IP-02 acceptance.
+The branch is 34 commits ahead and 0 behind the frozen baseline. The comparison shows only versioned PSL 1.1/FIR 1.1 additions, test/fixture additions, CI changes and documentation/dependency updates; no FIR 1.0 schema, model, canonicalizer, hashing, golden fixture or test artifact was modified.
 
-**M2 remains open. M3 remains inactive. No PR, merge or deployment.**
+## Remaining IP-02 work
+
+- Reconcile every FIR 1.1 field and lifecycle structure against the complete approved normative specification and accepted WP-05 decisions.
+- Complete the FIR 1.1 document/provenance envelope and validate its contract/configuration hash boundaries.
+- Add immutable golden canonical JSON and SHA-256 vectors for the contract and each lifecycle record domain.
+- Expand negative tests for schema/model parity, missing/invalid provenance, and all canonicalization edge cases.
+- Perform final review and run the full verification gate against the final IP-02 commit.
+
+IP-02 remains open until these items and the final gate are complete. IP-03 runtime work must not start before IP-02 acceptance.
+
+## Compatibility and governance boundary
+
+- FIR 1.0 and PSL 1.0 artifacts remain frozen and unchanged.
+- No runtime transitions, settlement execution, maturity processing, migration or implicit conversion are implemented here.
+- No PR, merge or deployment.
+- M2 remains open under PO-DEC-FK-M2-001. M3 remains inactive.
