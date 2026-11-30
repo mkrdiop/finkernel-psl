@@ -350,7 +350,7 @@ class FIR12Runtime:
                 principal=self._obligation("PrincipalPaymentObligation",event,amount,self._rounding_mode("autocall_priority"),refs,
                   lifecycle_cause="AUTOCALL",source_principal_ref={"contract_id":self.cca.source_contract_id,"contract_hash":self.cca.compiled_contract_hash})
                 state.records.append(principal)
-                self._dispose_memory(state,event,refs,self.cca.rule_sections["autocall_priority"].get("unpaid_coupon_policy"))
+                self._dispose_memory(state,event,refs,self.cca.rule_sections["autocall_priority"].get("unpaid_coupon_policy"),"AUTOCALL")
                 state.status="TERMINATED_AUTOCALL";state.transition_trace.append({"event_id":event.event_id,"transition":"TERMINATED_AUTOCALL","record_id":principal.record_id})
             else:state.transition_trace.append({"event_id":event.event_id,"transition":"AUTOCALL_NOT_TRIGGERED"})
         elif event.event_type=="PRINCIPAL_MATURITY_TRIGGER":
@@ -359,7 +359,7 @@ class FIR12Runtime:
             if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","principal payment currency differs from CCA")
             principal=self._obligation("PrincipalPaymentObligation",event,amount,self._rounding_mode("maturity_disposition"),refs,
               lifecycle_cause=p["trigger_kind"],source_principal_ref={"contract_id":self.cca.source_contract_id,"contract_hash":self.cca.compiled_contract_hash})
-            state.records.append(principal);self._dispose_memory(state,event,refs,self.cca.rule_sections["maturity_disposition"].get("coupon_memory_action"))
+            state.records.append(principal);self._dispose_memory(state,event,refs,self.cca.rule_sections["maturity_disposition"].get("coupon_memory_action"),"MATURITY")
             state.status="MATURED";state.transition_trace.append({"event_id":event.event_id,"transition":"MATURED","record_id":principal.record_id})
         elif event.event_type=="CORRECTION":
             if p["target_event_id"] not in state.processed_event_hashes:raise FIR12Error("CORRECTION_TARGET_NOT_FOUND","RUNTIME","correction target not in reduced history")
@@ -384,21 +384,45 @@ class FIR12Runtime:
         elif event.event_type in {"STREAM_RESET","REPLAY_CONTROL"}:
             state.transition_trace.append({"event_id":event.event_id,"transition":event.event_type})
         else:raise FIR12Error("UNKNOWN_EVENT_TYPE","RUNTIME","event family is not handled by this runtime build")
-    def _dispose_memory(self,state:LifecycleState,event:EventEnvelope,refs:tuple[dict[str,str],...],action:str|None)->None:
+    def _dispose_memory(self,state:LifecycleState,event:EventEnvelope,refs:tuple[dict[str,str],...],
+                        action:str|None,lifecycle_cause:str)->None:
         if state.coupon_memory is None:return
+        if action not in {"pay_all","forfeit"}:
+            raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","terminal memory disposition must be pay_all or forfeit")
+        balance=state.coupon_memory_record
+        if balance is None:raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","coupon memory has no immutable balance record")
+        combined={item["event_id"]:item for item in (*balance.source_event_refs,*refs,{"event_id":event.event_id,"event_hash":event.event_hash})}
+        memory_refs=tuple(combined[key] for key in sorted(combined))
+        balance_ref={"balance_id":balance.balance_id,"balance_hash":balance.record_hash}
+        amount=state.coupon_memory
+        disposition_action=action.upper()
+        seed="|".join((event.event_hash,"MaturityDisposition",disposition_action,lifecycle_cause,
+                       amount.numerator,amount.denominator,amount.currency))
+        record_id=hashlib.sha256(seed.encode()).hexdigest()[:32]
+        root=provenance_root(contract_id=self.cca.source_contract_id,contract_hash=self.cca.compiled_contract_hash,
+          cca_id=self.cca.cca_id,cca_hash=self.cca.content_hash,profile_id=self.profile.profile_id,
+          profile_hash=self.profile.profile_hash,calendar_id=self.calendar.calendar_id,calendar_hash=self.calendar.content_hash,
+          currency_registry_id=self.currency_registry.registry_id,currency_registry_hash=self.currency_registry.content_hash,
+          source_event_refs=memory_refs,record_context={"record_type":"MaturityDisposition","record_id":record_id,
+            "exact_amount":amount.to_dict(),"disposition_action":disposition_action,"lifecycle_cause":lifecycle_cause},
+          source_balance_ref=balance_ref)
+        disposition=create_maturity_disposition(record_id=record_id,contract_id=self.cca.source_contract_id,
+          contract_hash=self.cca.compiled_contract_hash,cca_id=self.cca.cca_id,cca_hash=self.cca.content_hash,
+          profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,
+          created_at=event.event_time,exact_amount=amount,disposition_action=disposition_action,
+          lifecycle_cause=lifecycle_cause,source_event_refs=memory_refs,source_balance_ref=balance_ref,
+          provenance_root=root)
+        state.records.append(disposition)
         if action=="pay_all":
-            record=state.coupon_memory_record
-            if record is None:raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","coupon memory has no immutable balance record")
-            combined={item["event_id"]:item for item in (*record.source_event_refs,*refs)}
-            memory_refs=tuple(combined[key] for key in sorted(combined))
-            obligation=self._obligation("PaymentObligation",event,state.coupon_memory,self._rounding_mode("coupon_eligibility"),memory_refs,
-              reason="COUPON_MEMORY_DISPOSITION",source_balance_ref={"balance_id":record.balance_id,"balance_hash":record.record_hash})
+            obligation=self._obligation("PaymentObligation",event,amount,self._rounding_mode("coupon_eligibility"),memory_refs,
+              reason="COUPON_MEMORY_DISPOSITION",lifecycle_cause=lifecycle_cause,source_balance_ref=balance_ref)
             state.records.append(obligation)
-        elif action=="forfeit":
+            state.transition_trace.append({"event_id":event.event_id,"transition":"COUPON_MEMORY_PAID",
+                "disposition_record_id":disposition.record_id,"obligation_record_id":obligation.record_id})
+        else:
             state.transition_trace.append({"event_id":event.event_id,"transition":"COUPON_MEMORY_FORFEITED",
-                "balance_id":state.coupon_memory_record.balance_id if state.coupon_memory_record else None,
-                "exact_amount":state.coupon_memory.to_dict()})
-        else:raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","terminal memory disposition must be pay_all or forfeit")
+                "disposition_record_id":disposition.record_id,"balance_id":balance.balance_id,
+                "exact_amount":amount.to_dict()})
         state.coupon_memory=None;state.coupon_memory_record=None
     def _rounding_mode(self,section:str)->str:
         value=self.cca.rule_sections.get(section,{});mode=value.get("rounding_mode") if isinstance(value,dict) else None
