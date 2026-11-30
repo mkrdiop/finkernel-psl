@@ -151,17 +151,16 @@ class FIR11ExecutionTerms(FIR11Node):
     performance: FIR11Performance
     coupon: FIR11CouponTerms
     same_date_priority: Tuple[Literal["coupon", "autocall", "capital_redemption"], ...] = Field(min_length=3, max_length=3)
+    autocall_redemption: FIR11AutocallRedemption
+    maturity_redemption: FIR11MaturityRedemption
+    settlement_calendar: Literal["TARGET", "NYSE", "TOKYO", "LONDON"]
+    settlement_business_day_convention: Literal["following", "modified_following", "preceding", "modified_preceding", "unadjusted"]
 
     @model_validator(mode="after")
     def unique_priority(self):
         if len(set(self.same_date_priority)) != len(self.same_date_priority):
             raise ValueError("same_date_priority entries must be unique")
         return self
-
-    autocall_redemption: FIR11AutocallRedemption
-    maturity_redemption: FIR11MaturityRedemption
-    settlement_calendar: Literal["TARGET", "NYSE", "TOKYO", "LONDON"]
-    settlement_business_day_convention: Literal["following", "modified_following", "preceding", "modified_preceding", "unadjusted"]
 
 class FIR11Contract(FIR11Node):
     fir_version: Literal["1.1"]
@@ -198,7 +197,9 @@ class FIR11CouponMemoryBalance(FIR11Node):
     provenance: FIR11RecordProvenance
 
     @model_validator(mode="after")
-    def unique_source_events(self):
+    def validate_identity_and_provenance(self):
+        if self.balance_id != self.provenance.record_id or self.contract_hash != self.provenance.contract_hash:
+            raise ValueError("balance identity and contract hash must match provenance")
         if len(set(self.source_event_ids)) != len(self.source_event_ids):
             raise ValueError("source_event_ids must be unique")
         return self
@@ -220,7 +221,9 @@ class FIR11PaymentObligation(FIR11Node):
     provenance: FIR11RecordProvenance
 
     @model_validator(mode="after")
-    def unique_source_balances(self):
+    def validate_identity_and_provenance(self):
+        if self.obligation_id != self.provenance.record_id or self.contract_hash != self.provenance.contract_hash:
+            raise ValueError("obligation identity and contract hash must match provenance")
         if len(set(self.source_memory_balance_ids)) != len(self.source_memory_balance_ids):
             raise ValueError("source_memory_balance_ids must be unique")
         return self
@@ -237,6 +240,12 @@ class FIR11SettlementEvidence(FIR11Node):
     settlement_reference: str
     provenance: FIR11RecordProvenance
 
+    @model_validator(mode="after")
+    def validate_identity_and_provenance(self):
+        if self.settlement_id != self.provenance.record_id or self.contract_hash != self.provenance.contract_hash:
+            raise ValueError("settlement identity and contract hash must match provenance")
+        return self
+
 class FIR11MaturityDispositionEvidence(FIR11Node):
     record_type: Literal["maturity_disposition_evidence"]
     disposition_id: UUIDString
@@ -251,7 +260,9 @@ class FIR11MaturityDispositionEvidence(FIR11Node):
     provenance: FIR11RecordProvenance
 
     @model_validator(mode="after")
-    def unique_obligations(self):
+    def validate_identity_and_provenance(self):
+        if self.disposition_id != self.provenance.record_id or self.contract_hash != self.provenance.contract_hash:
+            raise ValueError("disposition identity and contract hash must match provenance")
         if len(set(self.payment_obligation_ids)) != len(self.payment_obligation_ids):
             raise ValueError("payment_obligation_ids must be unique")
         return self
