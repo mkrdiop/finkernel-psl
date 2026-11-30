@@ -2,7 +2,7 @@
 ## Exact rational monetary semantics
 
 **Document status:** ACCEPTED — Project Owner formal documentary validation  
-**Specification version:** FIR/1.2 v1.0 (proposed normative baseline; not yet approved)  
+**Specification version:** FIR/1.2 v1.0 — accepted normative documentary baseline  
 **Companion contract identifiers:** FIR-C14N/1.2, FK-RUNTIME/1.2, FK-EVENT/1.2, FK-EXEC-PROFILE/1.2, FK-CONFORMANCE/1.2  
 **Design branch:** fir-1.2/documentary-design  
 **Design base:** f1385d814e5eee0da3fc34df3d978b95f86414d7  
@@ -18,7 +18,7 @@ This specification defines the FIR/1.2 financial record model and the normative 
 
 The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as normative requirements.
 
-This document is a proposed normative specification. It becomes authoritative only after explicit Project Owner validation. It does not authorize implementation, testing, pull requests, merging, release, migration, deployment or runtime transition.
+This specification was formally validated by the Project Owner on 2026-11-30 and is the accepted normative documentary baseline for FIR/1.2. This acceptance does not authorize implementation, test implementation or execution, pull requests, merging, release, migration, deployment, external persistence, settlement execution or runtime transition.
 
 ## 2. Scope and non-goals
 
@@ -42,16 +42,7 @@ FIR/1.0 and FIR/1.1 remain frozen and unchanged. No provision in this specificat
 
 ### 3.1 Version identifiers
 
-A conforming FIR/1.2 execution MUST declare the complete version tuple:
-
-- FIR/1.2
-- FIR-C14N/1.2
-- FK-RUNTIME/1.2
-- FK-EVENT/1.2
-- FK-EXEC-PROFILE/1.2
-- FK-CONFORMANCE/1.2
-
-A consumer MUST reject an unknown, incomplete, mixed or unsupported tuple. It MUST NOT infer a missing version, silently fall back to FIR/1.1, or hash a FIR/1.2 record using FIR-C14N/1.1.
+A conforming FIR/1.2 execution MUST declare the Semantic Execution Tuple (SET): FIR/1.2, FIR-C14N/1.2, FK-RUNTIME/1.2, FK-EVENT/1.2 and FK-EXEC-PROFILE/1.2. The invocation MUST additionally pin one immutable execution profile ID and content hash. FK-CONFORMANCE/1.2 and the corpus are not runtime dependencies; they belong only to the Conformance Evidence Tuple (CET) in conformance reports. Consumers MUST reject unknown, incomplete, mixed or unsupported SET/profile bindings. They MUST NOT infer a missing version, silently fall back to FIR/1.1, or hash a FIR/1.2 record using FIR-C14N/1.1. See FIR-1.2-ICR/1.0 for the controlling tuple definition.
 
 ### 3.2 PSL binding
 
@@ -415,3 +406,8 @@ Formal validation of this document would approve the documentary contract only. 
 Each activity requires its own explicit Project Owner authorization and applicable evidence.
 
 **Current disposition:** Formally accepted by the Project Owner on 2026-11-30 as the documentary normative specification for FIR/1.2. This acceptance establishes the documentary contract only. Implementation has not been started and is not authorized; all downstream gates remain separate.
+
+
+## Integrated resolution and precedence
+
+FIR-1.2-ICR/1.0 (docs/FIR_1.2_INTEGRATED_CONTRACT_RESOLUTION.md) is the proposed controlling clarification for cross-contract interfaces, tuple semantics, event ordering and hashing, CCA, profile artifacts, obligation schemas, provenance and errors. Where earlier wording in this document conflicts with that addendum, the addendum controls subject to Project Owner validation. FK-CONFORMANCE-CORPUS/1.2 is specified in docs/FK_CONFORMANCE_1.2_CORPUS_MANIFEST.md. No implementation or test execution is authorized by these documentary revisions.
