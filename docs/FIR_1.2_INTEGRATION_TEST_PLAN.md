@@ -25,6 +25,7 @@ No test modules, test fixtures beyond the already materialized normative corpus,
 - ACT_360 and ACT_365F mapped exactly to ACT/360 and ACT/365F.
 - Local-currency underlyings, product, notional and settlement currency aligned.
 - Observation and settlement calendars identical and explicitly versioned.
+- Same-date priority matches the event family order; settlement precision equals the pinned registry minor-unit precision.
 - Stable feature IDs, source hash and CCA content hash are deterministic for identical source/build inputs.
 
 ### Negative cases
@@ -32,7 +33,7 @@ No test modules, test fixtures beyond the already materialized normative corpus,
 - Zero or multiple coupon components; multiple autocall or capital-protection components.
 - Coupon memory enabled; 30_360; FX conversion or quanto.
 - Missing capital-protection component; non-worst_of aggregation.
-- Currency or calendar mismatch.
+- Currency or calendar mismatch; unsupported same-date priority; custom settlement precision without a separately versioned exception artifact.
 - Tampered source, compiler identity or normalized CCA content.
 
 ## 3. CCA integrity tests
