@@ -521,8 +521,8 @@ def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
 
 def validate_profile(profile: Mapping[str, Any]) -> str:
     required = {"profile_id", "profile_schema_version", "SET", "day_count_conventions", "currency_registry_id",
-                "currency_registry_hash", "currency_registry", "calendar_id", "calendar_version",
-                "calendar_hash", "ordering_policy_id", "ordering_policy_hash", "cca_id", "cca_hash",
+                "currency_registry_hash", "currency_registry_version", "currency_registry", "calendar_id", "calendar_version",
+                "calendar_hash", "ordering_policy_id", "ordering_policy_version", "ordering_policy_hash", "cca_id", "cca_hash",
                 "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
                 "resource_limits", "effective_from", "effective_until", "profile_hash"}
     if required - set(profile):
@@ -646,12 +646,12 @@ class CompiledContractArtifact:
     def validate(self, profile: Mapping[str, Any], verify_cca: Callable[[Mapping[str, Any]], bool]) -> None:
         required = {"cca_schema_version", "source_language_version", "source_contract_id",
                     "source_contract_hash", "compiler_name", "compiler_version", "compiler_build",
-                    "compiled_contract_id", "compiled_contract_hash", "stable_feature_ids",
+                    "compiled_contract_id", "compiled_contract_hash", "stable_feature_ids", "SET",
                     "calendar_id", "calendar_version", "currency", "exact_notional",
                     "exact_rate", "day_count_convention", "contractual_dates", "normalized_rules"}
         if required - set(self.value):
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_fields_missing")
-        if self.value["source_language_version"] != "PSL/1.1" or self.value["cca_schema_version"] != "1.2":
+        if self.value["source_language_version"] != "PSL/1.1" or self.value["cca_schema_version"] != "1.2" or tuple(self.value["SET"]) != SET:
             fail("UNSUPPORTED_VERSION_TUPLE", "RUNTIME", "unsupported_source_language_or_cca_schema")
         for hash_field in ("source_contract_hash", "compiled_contract_hash"):
             if not re.fullmatch(r"[0-9a-f]{64}", str(self.value[hash_field])):
@@ -670,6 +670,13 @@ class CompiledContractArtifact:
             fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
         if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"} or self.value["day_count_convention"] not in profile.get("day_count_conventions", ()):
             fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "FIR", "cca_day_count_unsupported")
+        if len(self.value["stable_feature_ids"]) != len(set(self.value["stable_feature_ids"])) or not self.value["stable_feature_ids"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_feature_registry_invalid")
+        normalized = self.value["normalized_rules"]
+        if not isinstance(normalized, Mapping) or not isinstance(normalized.get("coupon"), Mapping) or not isinstance(normalized.get("capital_protection"), Mapping):
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_normalized_feature_sections_missing")
+        if normalized["coupon"].get("feature_id") not in self.value["stable_feature_ids"] or normalized["capital_protection"].get("feature_id") not in self.value["stable_feature_ids"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_feature_binding_invalid")
         unsupported = set(self.value["stable_feature_ids"]) - set(profile.get("supported_feature_ids", ()))
         if unsupported:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_feature_not_supported",
@@ -769,6 +776,10 @@ class FIR12Runtime:
             "event_id": event["event_id"], "event_hash": event["event_hash"],
             "value_kind": payload["value_kind"], "exact_value": payload["exact_value"],
             "currency": payload.get("currency"), "source_hash": payload["source_hash"],
+            "underlying_or_instrument": payload["underlying_or_instrument"],
+            "effective_date": event["effective_date"],
+            "contract_observation_sequence": event.get("contract_observation_sequence"),
+            "observed_at": payload["observed_at"],
         }
         return state, ()
 
@@ -788,8 +799,14 @@ class FIR12Runtime:
         period = payload["coupon_period"]
         if period in components:
             fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_period_input_reused")
+        coupon_rules = cca["normalized_rules"]["coupon"]
+        if payload["day_count_convention"] != cca["day_count_convention"] or coupon_rules.get("memory_enabled") is not False:
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "coupon_feature_not_supported_by_exact_accrual_handler")
+        if event["effective_date"] != payload["accrual_end"]:
+            fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "coupon_accrual_end_must_match_observation_date")
         components[period] = {
             "exact_amount": amount.to_dict(), "day_count_convention": payload["day_count_convention"],
+            "coupon_feature_id": coupon_rules["feature_id"],
             "accrual_start": payload["accrual_start"], "accrual_end": payload["accrual_end"],
             "observation_event_id": state["observations"][observation_id]["event_id"],
             "source_event_id": event["event_id"], "source_event_hash": event["event_hash"],
@@ -802,6 +819,9 @@ class FIR12Runtime:
         period = payload["coupon_period"]
         if period not in state.setdefault("accrual_components", {}):
             fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_result_without_accrual_input")
+        coupon_rules = cca["normalized_rules"]["coupon"]
+        if payload["rule_feature_id"] != coupon_rules["feature_id"] or state["accrual_components"][period]["coupon_feature_id"] != coupon_rules["feature_id"]:
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "coupon_result_feature_binding_mismatch")
         state.setdefault("coupon_results", {})[period] = {
             "eligible": payload["eligible"], "event_id": event["event_id"],
             "event_hash": event["event_hash"], "rule_feature_id": payload["rule_feature_id"],
@@ -809,8 +829,11 @@ class FIR12Runtime:
         if not payload["eligible"]:
             return state, ()
         exact = RationalAmount.from_mapping(payload["exact_coupon_amount"])
-        if exact.currency != payload["currency"]:
+        accrued = RationalAmount.from_mapping(state["accrual_components"][period]["exact_amount"])
+        if exact.currency != payload["currency"] or exact.currency != cca["currency"]:
             fail("CURRENCY_MISMATCH", "RUNTIME", "coupon_result_currency_mismatch")
+        if exact.fraction != accrued.fraction:
+            fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "coupon_result_amount_differs_from_exact_accrual")
         refs = [self._event_ref(event)]
         for observation_id in payload["source_observations"]:
             observation = state.setdefault("observations", {}).get(observation_id)
@@ -837,9 +860,25 @@ class FIR12Runtime:
         observation = state.setdefault("observations", {}).get(payload["observation_reference"])
         if observation is None:
             fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "autocall_observation_missing")
+        autocall_rules = cca["normalized_rules"].get("autocall")
+        if not autocall_rules or payload["trigger_feature_id"] != autocall_rules["trigger_feature_id"] or payload["redemption_feature_id"] != autocall_rules["redemption_feature_id"]:
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "autocall_feature_binding_mismatch")
+        if observation.get("contract_observation_sequence") is None or observation["contract_observation_sequence"] < autocall_rules["start_observation"]:
+            fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "autocall_before_start_observation")
+        exact_redemption = None
+        if payload["triggered"]:
+            exact_redemption = RationalAmount.from_mapping(payload["exact_redemption_amount"])
+            fraction = ExactRatio.from_decimal(autocall_rules["principal_fraction"])
+            expected = RationalAmount.from_mapping(cca["exact_notional"]).multiply_ratio(
+                int(fraction.numerator), int(fraction.denominator)
+            )
+            if exact_redemption.currency != cca["currency"] or exact_redemption.fraction != expected.fraction:
+                fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "autocall_redemption_amount_mismatch")
         state["autocall_evaluation"] = {
             "triggered": payload["triggered"], "event_id": event["event_id"],
             "event_hash": event["event_hash"], "observation_event_id": observation["event_id"],
+            "exact_redemption_amount": exact_redemption.to_dict() if exact_redemption else None,
+            "feature_id": autocall_rules["feature_id"],
         }
         return state, ()
 
@@ -847,9 +886,10 @@ class FIR12Runtime:
                                   cca: Mapping[str, Any], profile: Mapping[str, Any]):
         payload = event["payload"]
         rules = cca["normalized_rules"]
-        principal_ref = rules.get("principal_reference")
-        if not principal_ref:
-            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_principal_reference_missing")
+        maturity_rules = rules.get("maturity")
+        autocall_rules = rules.get("autocall")
+        if not maturity_rules:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_maturity_rules_missing")
         refs = [self._event_ref(event)]
         for observation_id in payload["source_observations"]:
             observation = state.setdefault("observations", {}).get(observation_id)
@@ -858,6 +898,61 @@ class FIR12Runtime:
             refs.append({"event_id": observation["event_id"], "event_hash": observation["event_hash"]})
         exact = RationalAmount.from_mapping(payload["exact_principal_amount"])
         basis = RationalAmount.from_mapping(cca["exact_notional"])
+        if exact.currency != cca["currency"]:
+            fail("CURRENCY_MISMATCH", "RUNTIME", "principal_trigger_currency_mismatch")
+        if payload["trigger_kind"] == "AUTOCALL":
+            evaluation = state.get("autocall_evaluation")
+            if not autocall_rules or evaluation is None or not evaluation.get("triggered"):
+                fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "autocall_principal_without_triggered_evaluation")
+            if payload["lifecycle_feature_id"] != autocall_rules["feature_id"]:
+                fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "autocall_principal_feature_mismatch")
+            expected = RationalAmount.from_mapping(evaluation["exact_redemption_amount"])
+            if exact.fraction != expected.fraction:
+                fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "autocall_principal_amount_mismatch")
+            refs.append({"event_id": evaluation["event_id"], "event_hash": evaluation["event_hash"]})
+            principal_ref = autocall_rules["feature_id"]
+        else:
+            capital = rules.get("capital_protection")
+            if not capital or payload["lifecycle_feature_id"] != maturity_rules["feature_id"]:
+                fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "maturity_feature_binding_mismatch")
+            referenced = {key: state.setdefault("observations", {}).get(key) for key in payload["source_observations"]}
+            if any(value is None for value in referenced.values()):
+                fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "maturity_source_observation_missing")
+            performance_rules = rules["performance"]
+            initial_date = performance_rules["initial_fixing_date"]
+            maturity_date = maturity_rules["maturity_date"]
+            ratios = []
+            for underlying in rules["underlyings"]:
+                aliases = {underlying["id"]}
+                market = underlying.get("market_identifier")
+                if market:
+                    aliases.add(market["value"])
+                initial = [item for item in referenced.values() if item["underlying_or_instrument"] in aliases
+                           and item["effective_date"] == initial_date and item["value_kind"] == "PRICE"]
+                final = [item for item in referenced.values() if item["underlying_or_instrument"] in aliases
+                         and item["effective_date"] == maturity_date and item["value_kind"] == "PRICE"]
+                if len(initial) != 1 or len(final) != 1:
+                    fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "maturity_requires_unique_initial_and_final_fixings",
+                         underlying=underlying["id"])
+                initial_value = ExactRatio.from_decimal(initial[0]["exact_value"])
+                final_value = ExactRatio.from_decimal(final[0]["exact_value"])
+                if initial_value.fraction <= 0 or final_value.fraction <= 0:
+                    fail("INVALID_EVENT_SCHEMA", "EVENT", "maturity_price_must_be_positive")
+                ratios.append(final_value.fraction / initial_value.fraction)
+                refs.extend([{"event_id": initial[0]["event_id"], "event_hash": initial[0]["event_hash"]},
+                             {"event_id": final[0]["event_id"], "event_hash": final[0]["event_hash"]}])
+            worst = min(ratios)
+            barrier = ExactRatio.from_decimal(capital["barrier_level"]).fraction
+            protected = (worst >= barrier if maturity_rules["equality_treatment"] == "protected" else worst > barrier)
+            if protected:
+                fraction = ExactRatio.from_decimal(maturity_rules["above_barrier_principal_fraction"]).fraction
+                expected_fraction = fraction
+            else:
+                expected_fraction = worst
+            expected = from_fraction(basis.fraction * expected_fraction, basis.currency)
+            if exact.fraction != expected.fraction:
+                fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "maturity_principal_formula_mismatch")
+            principal_ref = maturity_rules["feature_id"]
         record_id = f'{event["producer_namespace"]}:{event["event_id"]}:PRINCIPAL'
         obligation = make_obligation(
             "PrincipalPaymentObligation", exact, record_id=record_id,
