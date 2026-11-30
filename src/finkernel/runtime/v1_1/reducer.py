@@ -159,9 +159,10 @@ def reduce_lifecycle(*, contract, contract_hash: str, events: EventStream,
                      expected_calendar_bundle_hash: str,
                      state: RuntimeState | None = None) -> LifecycleResult:
     """Reduce a fully scheduled FK-EVENT/1.1 stream with hash-aware replay."""
-    if contract.fir_version != "1.1" or len(contract_hash) != 64:
+    if contract.fir_version != "1.1" or len(contract_hash) != 64 or any(ch not in "0123456789abcdef" for ch in contract_hash):
         raise LifecycleError("FK-RUNTIME-E-VERSION-001", "A FIR 1.1 contract and SHA-256 contract hash are required")
-    if calendar_bundle.content_hash != expected_calendar_bundle_hash:
+    if (len(expected_calendar_bundle_hash) != 64 or any(ch not in "0123456789abcdef" for ch in expected_calendar_bundle_hash)
+            or calendar_bundle.content_hash != expected_calendar_bundle_hash):
         raise LifecycleError("FK-RUNTIME-E-CALENDAR-004", "Calendar bundle hash does not match the contract-bound hash")
     calendar_bundle.resolve(contract.execution_terms.settlement_calendar)
     calendar_bundle.resolve(contract.observation_schedule.calendar)
@@ -222,8 +223,15 @@ def reduce_lifecycle(*, contract, contract_hash: str, events: EventStream,
         if event.event_kind == "INITIAL_FIXING":
             if event.source_reference not in initial_fixings or event.effective_date != contract.execution_terms.performance.initial_fixing_date:
                 raise LifecycleError("FK-RUNTIME-E-FIXING-001", "Initial fixing source or contractual fixing date is missing/mismatched")
-            if payload.get("fixings") is not None and not isinstance(payload["fixings"], dict):
-                raise LifecycleError("FK-RUNTIME-E-FIXING-007", "Initial fixing snapshot must be an object")
+            fixing_snapshot = payload.get("fixings")
+            if not isinstance(fixing_snapshot, dict) or set(fixing_snapshot) != expected_underlyings:
+                raise LifecycleError("FK-RUNTIME-E-FIXING-007", "Initial fixing snapshot must contain exactly the contract underlyings")
+            expected_snapshot = initial_fixings[event.source_reference]
+            if not isinstance(expected_snapshot, Mapping) or dict(expected_snapshot) != fixing_snapshot:
+                raise LifecycleError("FK-RUNTIME-E-FIXING-008", "Initial fixing event does not match the supplied source snapshot")
+            for fixing_value in fixing_snapshot.values():
+                if exact_decimal(fixing_value) <= 0:
+                    raise LifecycleError("FK-RUNTIME-E-FIXING-009", "Initial fixing values must be positive exact decimals")
         elif event.event_kind == "OBSERVATION_FIXING":
             slot = slots_by_index.get(int(payload.get("observation_index", -1)))
             if slot is None or slot.effective_date != event.effective_date or slot.accrual_start_date != payload.get("accrual_start_date"):
