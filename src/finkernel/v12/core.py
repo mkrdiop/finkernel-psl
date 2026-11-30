@@ -705,8 +705,157 @@ class FIR12Runtime:
     Handlers receive a private state copy and one validated event. A handler must
     return (new_state, emitted_records). No implicit PSL payoff rule is invented.
     """
-    def __init__(self, handlers: Mapping[str, Callable[[dict[str, Any], Mapping[str, Any], Mapping[str, Any]], tuple[dict[str, Any], Sequence[Mapping[str, Any]]]]] | None = None):
-        self.handlers = dict(handlers or {})
+    def __init__(self, handlers: Mapping[str, Callable[..., tuple[dict[str, Any], Sequence[Mapping[str, Any]]]]] | None = None):
+        self.handlers = {
+            "CONTRACT_OBSERVATION": self._handle_observation,
+            "COUPON_EVALUATION_INPUT": self._handle_coupon_input,
+            "COUPON_EVALUATION_RESULT": self._handle_coupon_result,
+            "AUTOCALL_EVALUATION_RESULT": self._handle_autocall_result,
+            "PRINCIPAL_MATURITY_TRIGGER": self._handle_principal_trigger,
+            "CORRECTION": self._handle_correction,
+            "STREAM_RESET": self._handle_stream_reset,
+            "REPLAY_CONTROL": self._handle_replay_control,
+        }
+        if handlers:
+            self.handlers.update(handlers)
+
+    @staticmethod
+    def _event_ref(event: Mapping[str, Any]) -> dict[str, str]:
+        return {"event_id": event["event_id"], "event_hash": event["event_hash"]}
+
+    def _handle_observation(self, state: dict[str, Any], event: Mapping[str, Any],
+                            cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        payload = event["payload"]
+        observations = state.setdefault("observations", {})
+        observation_id = payload["observation_id"]
+        if observation_id in observations:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "observation_id_reused")
+        observations[observation_id] = {
+            "event_id": event["event_id"], "event_hash": event["event_hash"],
+            "value_kind": payload["value_kind"], "exact_value": payload["exact_value"],
+            "currency": payload.get("currency"), "source_hash": payload["source_hash"],
+        }
+        return state, ()
+
+    def _handle_coupon_input(self, state: dict[str, Any], event: Mapping[str, Any],
+                             cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        payload = event["payload"]
+        if payload["day_count_convention"] != cca["day_count_convention"]:
+            fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "RUNTIME", "coupon_input_day_count_mismatch")
+        observation_id = payload["observation_reference"]
+        if observation_id not in state.setdefault("observations", {}):
+            fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "coupon_input_observation_missing")
+        notional = RationalAmount.from_mapping(cca["exact_notional"])
+        rate = ExactRatio.from_decimal(cca["exact_rate"])
+        amount = accrue(notional, rate, payload["accrual_start"], payload["accrual_end"],
+                        payload["day_count_convention"])
+        components = state.setdefault("accrual_components", {})
+        period = payload["coupon_period"]
+        if period in components:
+            fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_period_input_reused")
+        components[period] = {
+            "exact_amount": amount.to_dict(), "day_count_convention": payload["day_count_convention"],
+            "accrual_start": payload["accrual_start"], "accrual_end": payload["accrual_end"],
+            "observation_event_id": state["observations"][observation_id]["event_id"],
+            "source_event_id": event["event_id"], "source_event_hash": event["event_hash"],
+        }
+        return state, ()
+
+    def _handle_coupon_result(self, state: dict[str, Any], event: Mapping[str, Any],
+                              cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        payload = event["payload"]
+        period = payload["coupon_period"]
+        if period not in state.setdefault("accrual_components", {}):
+            fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_result_without_accrual_input")
+        state.setdefault("coupon_results", {})[period] = {
+            "eligible": payload["eligible"], "event_id": event["event_id"],
+            "event_hash": event["event_hash"], "rule_feature_id": payload["rule_feature_id"],
+        }
+        if not payload["eligible"]:
+            return state, ()
+        exact = RationalAmount.from_mapping(payload["exact_coupon_amount"])
+        if exact.currency != payload["currency"]:
+            fail("CURRENCY_MISMATCH", "RUNTIME", "coupon_result_currency_mismatch")
+        refs = [self._event_ref(event)]
+        for observation_id in payload["source_observations"]:
+            observation = state.setdefault("observations", {}).get(observation_id)
+            if observation is None:
+                fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "coupon_result_observation_missing")
+            refs.append({"event_id": observation["event_id"], "event_hash": observation["event_hash"]})
+        refs.append({
+            "event_id": state["accrual_components"][period]["source_event_id"],
+            "event_hash": state["accrual_components"][period]["source_event_hash"],
+        })
+        record_id = f'{event["producer_namespace"]}:{event["event_id"]}:PAYMENT'
+        obligation = make_obligation(
+            "PaymentObligation", exact, record_id=record_id,
+            contract_id=cca["source_contract_id"], contract_hash=cca["source_contract_hash"],
+            cca_id=cca["compiled_contract_id"], cca_hash=cca["compiled_contract_hash"],
+            profile=profile, source_event_refs=refs, lifecycle_cause="COUPON_ELIGIBLE",
+            payment_reason=f"COUPON:{period}", created_at=event["event_time"],
+        )
+        return state, (obligation,)
+
+    def _handle_autocall_result(self, state: dict[str, Any], event: Mapping[str, Any],
+                                cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        payload = event["payload"]
+        observation = state.setdefault("observations", {}).get(payload["observation_reference"])
+        if observation is None:
+            fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "autocall_observation_missing")
+        state["autocall_evaluation"] = {
+            "triggered": payload["triggered"], "event_id": event["event_id"],
+            "event_hash": event["event_hash"], "observation_event_id": observation["event_id"],
+        }
+        return state, ()
+
+    def _handle_principal_trigger(self, state: dict[str, Any], event: Mapping[str, Any],
+                                  cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        payload = event["payload"]
+        rules = cca["normalized_rules"]
+        principal_ref = rules.get("principal_reference")
+        if not principal_ref:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_principal_reference_missing")
+        refs = [self._event_ref(event)]
+        for observation_id in payload["source_observations"]:
+            observation = state.setdefault("observations", {}).get(observation_id)
+            if observation is None:
+                fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "principal_trigger_observation_missing")
+            refs.append({"event_id": observation["event_id"], "event_hash": observation["event_hash"]})
+        exact = RationalAmount.from_mapping(payload["exact_principal_amount"])
+        basis = RationalAmount.from_mapping(cca["exact_notional"])
+        record_id = f'{event["producer_namespace"]}:{event["event_id"]}:PRINCIPAL'
+        obligation = make_obligation(
+            "PrincipalPaymentObligation", exact, record_id=record_id,
+            contract_id=cca["source_contract_id"], contract_hash=cca["source_contract_hash"],
+            cca_id=cca["compiled_contract_id"], cca_hash=cca["compiled_contract_hash"],
+            profile=profile, source_event_refs=refs, lifecycle_cause=payload["trigger_kind"],
+            source_principal_ref=str(principal_ref), principal_basis=basis,
+            principal_trigger_kind=payload["trigger_kind"],
+            lifecycle_feature_id=payload["lifecycle_feature_id"], created_at=event["event_time"],
+        )
+        state["principal_trigger"] = {
+            "trigger_kind": payload["trigger_kind"], "event_id": event["event_id"],
+            "event_hash": event["event_hash"], "obligation_id": record_id,
+        }
+        return state, (obligation,)
+
+    def _handle_correction(self, state: dict[str, Any], event: Mapping[str, Any],
+                           cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        state.setdefault("corrections", []).append({
+            "event_id": event["event_id"], "event_hash": event["event_hash"],
+            **dict(event["payload"]),
+        })
+        return state, ()
+
+    def _handle_stream_reset(self, state: dict[str, Any], event: Mapping[str, Any],
+                             cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        state.setdefault("stream_resets", []).append(self._event_ref(event))
+        return state, ()
+
+    def _handle_replay_control(self, state: dict[str, Any], event: Mapping[str, Any],
+                               cca: Mapping[str, Any], profile: Mapping[str, Any]):
+        state.setdefault("replay_controls", []).append(self._event_ref(event))
+        return state, ()
 
     def execute(self, *, cca: CompiledContractArtifact, profile: Mapping[str, Any],
                 events: Sequence[Mapping[str, Any]], initial_state: Mapping[str, Any] | None = None,
@@ -742,7 +891,7 @@ class FIR12Runtime:
                 fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "event_handler_not_registered",
                      event_type=event["event_type"], feature_id=feature)
             working = copy.deepcopy(state)
-            new_state, emitted = handler(working, event, cca.value)
+            new_state, emitted = handler(working, event, cca.value, profile)
             if not isinstance(new_state, dict):
                 fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "handler_state_must_be_mapping")
             emitted_ids = []
