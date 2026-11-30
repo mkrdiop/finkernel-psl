@@ -10,7 +10,9 @@ FIXTURE=ROOT/"tests/fixtures/fir_1_1_phoenix.json"
 SCHEMA=ROOT/"schemas/fir/v1_1/fir.schema.json"
 RECORDS_SCHEMA=ROOT/"schemas/fir/v1_1/lifecycle-records.schema.json"
 H="a"*64
-PROVENANCE={"record_id":"00000000-0000-4000-8000-000000000001","recorded_at":"2027-04-15T12:00:00Z","source_event_id":"evt-001","source_event_hash":H,"contract_hash":H,"psl_version":"1.1","fir_version":"1.1","runtime_contract_version":"FK-RUNTIME/1.1","event_schema_version":"FK-EVENT/1.1","canonicalization_profile":"FIR-C14N/1.1","conformance_profile":"FK-CONFORMANCE/1.1"}
+
+def provenance(record_id):
+ return {"record_id":record_id,"recorded_at":"2027-04-15T12:00:00Z","source_event_id":"evt-001","source_event_hash":H,"contract_hash":H,"psl_version":"1.1","fir_version":"1.1","runtime_contract_version":"FK-RUNTIME/1.1","event_schema_version":"FK-EVENT/1.1","canonicalization_profile":"FIR-C14N/1.1","conformance_profile":"FK-CONFORMANCE/1.1"}
 
 def test_fir_11_phoenix_schema_and_typed_contract():
  raw=json.loads(FIXTURE.read_text(encoding="utf-8")); schema=json.loads(SCHEMA.read_text(encoding="utf-8"))
@@ -26,6 +28,8 @@ def test_fir_11_rejects_fir_10_shape_and_legacy_rounding_field():
  raw=json.loads(FIXTURE.read_text(encoding="utf-8")); raw["fir_version"]="1.0"
  schema=json.loads(SCHEMA.read_text(encoding="utf-8")); assert list(Draft202012Validator(schema).iter_errors(raw))
  raw=json.loads(FIXTURE.read_text(encoding="utf-8")); raw["execution_terms"]["coupon"]["rounding_decimals"]=2
+ assert list(Draft202012Validator(schema).iter_errors(raw))
+ raw=json.loads(FIXTURE.read_text(encoding="utf-8")); raw["execution_terms"]["coupon"]["rounding_mode"]="down"
  assert list(Draft202012Validator(schema).iter_errors(raw))
 
 def test_contract_hash_is_version_domain_separated_and_deterministic():
@@ -54,12 +58,15 @@ def test_decimal_exponent_notation_is_rejected():
  with pytest.raises(ValueError): canonical_decimal("1.0e5")
 
 def _records():
- ids=["00000000-0000-4000-8000-000000000010","00000000-0000-4000-8000-000000000011"]
+ balance_id="00000000-0000-4000-8000-000000000010"
+ obligation_id="00000000-0000-4000-8000-000000000011"
+ settlement_id="00000000-0000-4000-8000-000000000012"
+ disposition_id="00000000-0000-4000-8000-000000000013"
  return [
-  {"record_type":"coupon_memory_balance","balance_id":ids[0],"product_id":"FK-PHOENIX-001","contract_hash":H,"currency":"EUR","exact_amount":"100.125","as_of":"2027-04-15T12:00:00Z","source_event_ids":["evt-002","evt-001"],"provenance":PROVENANCE},
-  {"record_type":"payment_obligation","obligation_id":ids[1],"product_id":"FK-PHOENIX-001","contract_hash":H,"source_memory_balance_ids":[ids[0]],"exact_amount":"100.125","settlement_amount":"100.12","settlement_currency":"EUR","settlement_precision":2,"rounding_mode":"toward_zero","rounding_difference":"-0.005","created_at":"2027-04-15T12:00:00Z","due_date":"2027-04-20","provenance":PROVENANCE},
-  {"record_type":"settlement_evidence","settlement_id":"00000000-0000-4000-8000-000000000012","obligation_id":ids[1],"product_id":"FK-PHOENIX-001","contract_hash":H,"settled_amount":"100.12","currency":"EUR","settlement_date":"2027-04-20","settlement_reference":"BANK-REF-1","provenance":PROVENANCE},
-  {"record_type":"maturity_disposition_evidence","disposition_id":"00000000-0000-4000-8000-000000000013","product_id":"FK-PHOENIX-001","contract_hash":H,"action":"pay_all","maturity_date":"2032-01-15","eligible_coupon_memory_amount":"100.125","currency":"EUR","payment_obligation_ids":[ids[1]],"forfeited_amount":"0","provenance":PROVENANCE},
+  {"record_type":"coupon_memory_balance","balance_id":balance_id,"product_id":"FK-PHOENIX-001","contract_hash":H,"currency":"EUR","exact_amount":"100.125","as_of":"2027-04-15T12:00:00Z","source_event_ids":["evt-002","evt-001"],"provenance":provenance(balance_id)},
+  {"record_type":"payment_obligation","obligation_id":obligation_id,"product_id":"FK-PHOENIX-001","contract_hash":H,"source_memory_balance_ids":[balance_id],"exact_amount":"100.125","settlement_amount":"100.12","settlement_currency":"EUR","settlement_precision":2,"rounding_mode":"toward_zero","rounding_difference":"-0.005","created_at":"2027-04-15T12:00:00Z","due_date":"2027-04-20","provenance":provenance(obligation_id)},
+  {"record_type":"settlement_evidence","settlement_id":settlement_id,"obligation_id":obligation_id,"product_id":"FK-PHOENIX-001","contract_hash":H,"settled_amount":"100.12","currency":"EUR","settlement_date":"2027-04-20","settlement_reference":"BANK-REF-1","provenance":provenance(settlement_id)},
+  {"record_type":"maturity_disposition_evidence","disposition_id":disposition_id,"product_id":"FK-PHOENIX-001","contract_hash":H,"action":"pay_all","maturity_date":"2032-01-15","eligible_coupon_memory_amount":"100.125","currency":"EUR","payment_obligation_ids":[obligation_id],"forfeited_amount":"0","provenance":provenance(disposition_id)},
  ]
 
 def test_all_four_lifecycle_records_validate_against_schema_and_typed_models():
@@ -69,10 +76,11 @@ def test_all_four_lifecycle_records_validate_against_schema_and_typed_models():
   Draft202012Validator(schema).validate(record)
   typed=adapter.validate_json(json.dumps(record))
   assert typed.record_type==record["record_type"]
+  with pytest.raises((TypeError, ValidationError)):
+   setattr(typed, next(k for k in record if k not in {"record_type","provenance"}), "mutated")
 
 def test_record_hashes_use_their_own_domains_and_are_order_deterministic():
- records=_records()
- h1=compute_record_hash(records[0],"COUPON_MEMORY_BALANCE")
+ records=_records(); h1=compute_record_hash(records[0],"COUPON_MEMORY_BALANCE")
  swapped=copy.deepcopy(records[0]); swapped["source_event_ids"].reverse()
  assert h1==compute_record_hash(swapped,"COUPON_MEMORY_BALANCE")
  assert h1!=compute_record_hash(records[1],"PAYMENT_OBLIGATION")
