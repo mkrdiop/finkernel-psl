@@ -44,6 +44,7 @@ The integration uses the existing PSL compiler source-digest convention and the 
 | Currency registry | FK-CURRENCY-REGISTRY/1.2 | currency_registry_hash |
 | Calendar snapshot | FK-CALENDAR/1.2 | calendar_hash |
 | Event-order policy | FK-EVENT-ORDER/1.2 | ordering_policy_hash |
+| Settlement policy | FK-SETTLEMENT-POLICY/1.2 | settlement_policy_hash |
 | Execution profile | FK-EXEC-PROFILE/1.2 | profile_hash |
 
 The source_contract_hash is SHA-256 over the exact UTF-8 PSL source after CRLF is normalized to LF, matching the existing compiler's source hashing convention. Artifact loading requires the original PSL source text and verifies this source hash before returning a CCA. The CCA and artifact domain prefixes above are the implementation's explicit content-addressing bindings; external artifact producers must use these exact bytes and canonicalization rules.
@@ -64,13 +65,14 @@ Memory accumulation, FX conversion, quanto, cross-currency, multiple coupon/auto
 
 ## 5. Load verified immutable artifacts
 
-Artifacts are UTF-8 strict JSON files. Registry, calendar and ordering-policy hashes use their own domain prefixes. The profile binds their IDs, versions and hashes and includes the currency registry snapshot used by the obligation quantizer. The CCA must be pinned by exact ID/hash in the profile.
+Artifacts are UTF-8 strict JSON files. Registry, calendar and ordering-policy hashes use their own domain prefixes. The profile binds their IDs, versions and hashes and includes the currency registry snapshot used by the obligation quantizer. The settlement policy pins the currency precision and permitted rounding modes. The CCA must be pinned by exact ID/hash in the profile.
 
 ```python
 from finkernel.v12 import load_execution_artifacts
 
 loaded = load_execution_artifacts(
     profile_path="artifacts/profile.json",
+    settlement_policy_path="artifacts/settlement-policy.json",
     currency_registry_path="artifacts/currency-registry.json",
     calendar_path="artifacts/calendar.json",
     ordering_policy_path="artifacts/event-order.json",
