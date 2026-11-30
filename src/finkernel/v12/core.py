@@ -807,6 +807,7 @@ class FIR12Runtime:
         components[period] = {
             "exact_amount": amount.to_dict(), "day_count_convention": payload["day_count_convention"],
             "coupon_feature_id": coupon_rules["feature_id"],
+            "observation_reference": observation_id,
             "accrual_start": payload["accrual_start"], "accrual_end": payload["accrual_end"],
             "observation_event_id": state["observations"][observation_id]["event_id"],
             "source_event_id": event["event_id"], "source_event_hash": event["event_hash"],
@@ -819,6 +820,8 @@ class FIR12Runtime:
         period = payload["coupon_period"]
         if period not in state.setdefault("accrual_components", {}):
             fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_result_without_accrual_input")
+        if period in state.setdefault("coupon_results", {}):
+            fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "coupon_result_period_already_resolved")
         coupon_rules = cca["normalized_rules"]["coupon"]
         if payload["rule_feature_id"] != coupon_rules["feature_id"] or state["accrual_components"][period]["coupon_feature_id"] != coupon_rules["feature_id"]:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "coupon_result_feature_binding_mismatch")
@@ -835,6 +838,9 @@ class FIR12Runtime:
         if exact.fraction != accrued.fraction:
             fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "coupon_result_amount_differs_from_exact_accrual")
         refs = [self._event_ref(event)]
+        input_observation_id = state["accrual_components"][period]["observation_reference"]
+        if input_observation_id not in payload["source_observations"]:
+            fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "coupon_result_omits_accrual_observation")
         for observation_id in payload["source_observations"]:
             observation = state.setdefault("observations", {}).get(observation_id)
             if observation is None:
@@ -877,6 +883,7 @@ class FIR12Runtime:
         state["autocall_evaluation"] = {
             "triggered": payload["triggered"], "event_id": event["event_id"],
             "event_hash": event["event_hash"], "observation_event_id": observation["event_id"],
+            "effective_date": observation["effective_date"],
             "exact_redemption_amount": exact_redemption.to_dict() if exact_redemption else None,
             "feature_id": autocall_rules["feature_id"],
         }
@@ -906,6 +913,8 @@ class FIR12Runtime:
                 fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "autocall_principal_without_triggered_evaluation")
             if payload["lifecycle_feature_id"] != autocall_rules["feature_id"]:
                 fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "autocall_principal_feature_mismatch")
+            if event["effective_date"] != evaluation["effective_date"]:
+                fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "autocall_trigger_date_mismatch")
             expected = RationalAmount.from_mapping(evaluation["exact_redemption_amount"])
             if exact.fraction != expected.fraction:
                 fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "autocall_principal_amount_mismatch")
@@ -915,6 +924,8 @@ class FIR12Runtime:
             capital = rules.get("capital_protection")
             if not capital or payload["lifecycle_feature_id"] != maturity_rules["feature_id"]:
                 fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "maturity_feature_binding_mismatch")
+            if event["effective_date"] != maturity_rules["maturity_date"]:
+                fail("INVALID_EFFECTIVE_DATE", "RUNTIME", "maturity_trigger_date_mismatch")
             referenced = {key: state.setdefault("observations", {}).get(key) for key in payload["source_observations"]}
             if any(value is None for value in referenced.values()):
                 fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "maturity_source_observation_missing")
