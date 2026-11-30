@@ -287,6 +287,7 @@ class FIR12Runtime:
         if event.event_type=="CONTRACT_OBSERVATION":
             state.transition_trace.append({"event_id":event.event_id,"transition":"OBSERVATION_ACCEPTED"})
         elif event.event_type=="COUPON_EVALUATION_INPUT":
+            self.assert_segment_profile(p["accrual_start"]+"T00:00:00Z",p["accrual_end"]+"T00:00:00Z")
             refs=self._source_refs(state,[p["observation_event_id"]],event)
             amount=self.calculate_accrual(p["accrual_start"],p["accrual_end"],p["day_count_convention"])
             state.accruals[p["coupon_period_id"]]=amount
@@ -301,7 +302,7 @@ class FIR12Runtime:
             refs=self._source_refs(state,p["source_observation_event_ids"],event)
             if p["eligible"]:
                 amount=self._parse_amount(p["exact_coupon_amount"])
-                if amount.currency!=self.cca.currency or amount.as_fraction()!=accrued.as_fraction():
+                if p["currency"]!=self.cca.currency or amount.currency!=self.cca.currency or amount.as_fraction()!=accrued.as_fraction():
                     raise FIR12Error("COUPON_AMOUNT_MISMATCH","RUNTIME","coupon result must equal exact CCA accrual")
                 payable=amount.add(state.coupon_memory) if state.coupon_memory else amount
                 balance=self._new_memory_balance(state,event,payable,refs)
@@ -319,6 +320,7 @@ class FIR12Runtime:
                 if feature not in self.cca.feature_ids:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","autocall result references unknown CCA feature")
             if p["triggered"]:
                 refs=self._source_refs(state,[p["observation_event_id"]],event);amount=self._parse_amount(p["exact_redemption_amount"])
+                if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","autocall redemption currency differs from CCA")
                 principal=self._obligation("PrincipalPaymentObligation",event,amount,self._rounding_mode("autocall_priority"),refs,
                   lifecycle_cause="AUTOCALL",source_principal_ref={"contract_id":self.cca.source_contract_id,"contract_hash":self.cca.compiled_contract_hash})
                 state.records.append(principal)
@@ -327,6 +329,7 @@ class FIR12Runtime:
         elif event.event_type=="PRINCIPAL_MATURITY_TRIGGER":
             if p["lifecycle_feature_id"] not in self.cca.feature_ids:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","maturity trigger references unknown CCA feature")
             refs=self._source_refs(state,p["source_observation_event_ids"],event);amount=self._parse_amount(p["exact_principal_amount"])
+            if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","principal payment currency differs from CCA")
             principal=self._obligation("PrincipalPaymentObligation",event,amount,self._rounding_mode("maturity_disposition"),refs,
               lifecycle_cause=p["trigger_kind"],source_principal_ref={"contract_id":self.cca.source_contract_id,"contract_hash":self.cca.compiled_contract_hash})
             state.records.append(principal);self._dispose_memory(state,event,refs,self.cca.rule_sections["maturity_disposition"].get("coupon_memory_action"))
@@ -394,7 +397,8 @@ class FIR12Runtime:
             currency_registry_id=self.currency_registry.registry_id,currency_registry_hash=self.currency_registry.content_hash,
             source_event_refs=source_refs,record_context={"record_type":record_type,"record_id":record_id,
               "exact_amount":amount.to_dict(),"rounding_mode":mode,"lifecycle_cause":lifecycle_cause,"reason":reason,
-              "coupon_period_id":coupon_period_id},source_balance_ref=source_balance_ref,source_principal_ref=source_principal_ref))
+              "coupon_period_id":coupon_period_id,"original_obligation_ref":original_obligation_ref},
+            source_balance_ref=source_balance_ref,source_principal_ref=source_principal_ref))
         from finkernel.fir.v1_2.canonicalizer import canonical_bytes
         if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
             raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","obligation record exceeds profile byte limit")
