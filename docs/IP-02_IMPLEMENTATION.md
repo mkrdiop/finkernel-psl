@@ -3,7 +3,8 @@
 **Status:** COMPLETE — final verification passed  
 **Branch:** `psl-1.1/ip-00-baseline-freeze`  
 **Frozen base:** `4137f31f13655d89a722c2213227daae44f2a42b`  
-**Final branch head:** `b3415ec7c1d170221a8ece54e43801842344f5f9`  
+**Final implementation commit:** `b3415ec7c1d170221a8ece54e43801842344f5f9`  
+**Documentation record commit:** `d47950fb6173be10de2a5a9ba16e4008867e9915` (documentation-only, after final implementation verification)  
 **Final verification:** [GitHub Actions #261](https://github.com/mkrdiop/finkernel-psl/actions/runs/46444876958) — all jobs passed on Python 3.10, 3.11 and 3.12.
 
 ## Completed implementation scope
