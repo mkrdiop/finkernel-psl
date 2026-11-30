@@ -715,6 +715,19 @@ class CompiledContractArtifact:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_reference_or_performance_formula_unsupported")
         if normalized.get("autocall") is not None and normalized["autocall"].get("feature_id") not in self.value["stable_feature_ids"]:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_autocall_feature_binding_invalid")
+        if (normalized["capital_protection"].get("observation") != "maturity"
+                or normalized["maturity"].get("below_barrier_formula") != "worst_of_performance"
+                or normalized["maturity"].get("equality_treatment") not in {"protected", "unprotected"}
+                or normalized["maturity"].get("coupon_memory_disposition") != "forfeit"):
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_maturity_semantics_unsupported")
+        if tuple(normalized.get("same_date_priority", ())) != ("coupon", "autocall", "capital_redemption"):
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_same_date_priority_unsupported")
+        if normalized.get("autocall") is not None and (
+                normalized["autocall"].get("terminate_product") is not True
+                or normalized["autocall"].get("unpaid_coupon_policy") != "forfeit"):
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_autocall_semantics_unsupported")
+        if any(row.get("currency") != self.value["currency"] for row in normalized.get("underlyings", ())):
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_cross_currency_underlying_unsupported")
         unsupported = set(self.value["stable_feature_ids"]) - set(profile.get("supported_feature_ids", ()))
         if unsupported:
             fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_feature_not_supported",
