@@ -1,0 +1,594 @@
+"""Additive FIR/1.2 exact arithmetic, canonicalization, event and runtime kernel.
+
+This package is deliberately isolated from the frozen FIR/1.0 and FIR/1.1 paths.
+It implements the validated v1.2 contracts; it does not provide external persistence,
+payment rails, settlement execution, deployment or production operations.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from fractions import Fraction
+from math import gcd
+from typing import Any, Callable, Mapping, Sequence
+
+SET = (
+    "FIR/1.2",
+    "FIR-C14N/1.2",
+    "FK-RUNTIME/1.2",
+    "FK-EVENT/1.2",
+    "FK-EXEC-PROFILE/1.2",
+)
+FAMILY_PRIORITY = {
+    "CONTRACT_OBSERVATION": 10,
+    "COUPON_EVALUATION_INPUT": 20,
+    "COUPON_EVALUATION_RESULT": 30,
+    "AUTOCALL_EVALUATION_RESULT": 40,
+    "PRINCIPAL_MATURITY_TRIGGER": 50,
+    "CORRECTION": 60,
+    "STREAM_RESET": 90,
+    "REPLAY_CONTROL": 100,
+}
+FINANCIAL_FAMILIES = frozenset(FAMILY_PRIORITY) - {"STREAM_RESET", "REPLAY_CONTROL"}
+HARD_LIMITS = {
+    "numerator_digits": 4096,
+    "denominator_digits": 4096,
+    "intermediate_digits": 8192,
+    "record_bytes": 1_048_576,
+    "event_bytes": 1_048_576,
+    "event_payload_bytes": 786_432,
+    "batch_events": 10_000,
+    "sequence_window": 100_000,
+    "ordering_buffer": 10_000,
+    "replay_suffix": 100_000,
+}
+INTEGER_RE = re.compile(r"(?:0|-?[1-9][0-9]*)\\Z")
+POSITIVE_INTEGER_RE = re.compile(r"[1-9][0-9]*\\Z")
+CURRENCY_RE = re.compile(r"[A-Z]{3}\\Z")
+
+
+@dataclass(frozen=True)
+class FIR12Error(ValueError):
+    code: str
+    layer: str
+    message_key: str
+    field_path: str | None = None
+    retryability: str = "AFTER_INPUT_CHANGE"
+    context: Mapping[str, Any] | None = None
+    state_committed: bool = False
+
+    def __str__(self) -> str:
+        return f"{self.code}: {self.message_key}"
+
+
+def fail(code: str, layer: str, message_key: str, field_path: str | None = None,
+         retryability: str = "AFTER_INPUT_CHANGE", **context: Any) -> None:
+    raise FIR12Error(code, layer, message_key, field_path, retryability, context or None, False)
+
+
+def _check_integer_string(value: Any, positive: bool, field: str) -> int:
+    pattern = POSITIVE_INTEGER_RE if positive else INTEGER_RE
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        fail("INVALID_RATIONAL_FORMAT", "FIR", "invalid_integer_string", field)
+    digits = value.lstrip("-")
+    limit = HARD_LIMITS["numerator_digits" if field.endswith("numerator") else "denominator_digits"]
+    if len(digits) > limit:
+        fail("RESOURCE_LIMIT_EXCEEDED", "FIR", "rational_input_limit", field)
+    return int(value)
+
+
+@dataclass(frozen=True)
+class RationalAmount:
+    numerator: str
+    denominator: str
+    currency: str
+
+    def __post_init__(self) -> None:
+        n = _check_integer_string(self.numerator, False, "amount.numerator")
+        d = _check_integer_string(self.denominator, True, "amount.denominator")
+        if not CURRENCY_RE.fullmatch(self.currency or ""):
+            fail("UNSUPPORTED_CURRENCY", "FIR", "invalid_currency_code", "amount.currency")
+        if gcd(abs(n), d) != 1 or (n == 0 and d != 1):
+            fail("NON_NORMALIZED_RATIONAL", "FIR", "rational_must_be_reduced")
+    
+    @classmethod
+    def from_mapping(cls, value: Mapping[str, Any]) -> "RationalAmount":
+        if not isinstance(value, Mapping) or set(value) != {"numerator", "denominator", "currency"}:
+            fail("INVALID_RATIONAL_FORMAT", "FIR", "rational_shape_invalid")
+        return cls(value["numerator"], value["denominator"], value["currency"])
+
+    @classmethod
+    def from_decimal(cls, value: str, currency: str) -> "RationalAmount":
+        if not isinstance(value, str) or not re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?", value):
+            fail("INVALID_RATIONAL_FORMAT", "FIR", "invalid_decimal_source")
+        sign = -1 if value.startswith("-") else 1
+        raw = value[1:] if sign < 0 else value
+        whole, dot, fraction = raw.partition(".")
+        scale = 10 ** len(fraction) if dot else 1
+        numerator = sign * (int(whole) * scale + (int(fraction) if fraction else 0))
+        divisor = gcd(abs(numerator), scale)
+        return cls(str(numerator // divisor), str(scale // divisor), currency)
+
+    @property
+    def fraction(self) -> Fraction:
+        return Fraction(int(self.numerator), int(self.denominator))
+
+    def to_dict(self) -> dict[str, str]:
+        return {"numerator": self.numerator, "denominator": self.denominator, "currency": self.currency}
+
+    def _same_currency(self, other: "RationalAmount") -> None:
+        if self.currency != other.currency:
+            fail("CURRENCY_MISMATCH", "FIR", "currency_mismatch")
+
+    def add(self, other: "RationalAmount") -> "RationalAmount":
+        self._same_currency(other)
+        return from_fraction(self.fraction + other.fraction, self.currency)
+
+    def subtract(self, other: "RationalAmount") -> "RationalAmount":
+        self._same_currency(other)
+        return from_fraction(self.fraction - other.fraction, self.currency)
+
+    def multiply_ratio(self, numerator: int, denominator: int = 1) -> "RationalAmount":
+        if denominator == 0:
+            fail("ZERO_DENOMINATOR", "FIR", "zero_ratio_denominator")
+        return from_fraction(self.fraction * Fraction(numerator, denominator), self.currency)
+
+    def divide(self, other: "RationalAmount") -> "RationalAmount":
+        self._same_currency(other)
+        if other.fraction == 0:
+            fail("DIVISION_BY_ZERO", "FIR", "division_by_zero")
+        return from_fraction(self.fraction / other.fraction, self.currency)
+
+
+def from_fraction(value: Fraction, currency: str) -> RationalAmount:
+    n, d = value.numerator, value.denominator
+    if len(str(abs(n))) > HARD_LIMITS["intermediate_digits"] or len(str(d)) > HARD_LIMITS["intermediate_digits"]:
+        fail("RESOURCE_LIMIT_EXCEEDED", "FIR", "rational_intermediate_limit")
+    return RationalAmount(str(n), str(d), currency)
+
+
+def accrue(notional: RationalAmount, annual_rate: RationalAmount, start: str,
+           end: str, convention: str) -> RationalAmount:
+    if notional.currency == "" or annual_rate.currency != notional.currency:
+        fail("CURRENCY_MISMATCH", "FIR", "accrual_currency_mismatch")
+    if convention not in {"ACT/360", "ACT/365F"}:
+        fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "FIR", "unsupported_day_count")
+    try:
+        start_date, end_date = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        fail("INVALID_EFFECTIVE_DATE", "FIR", "invalid_accrual_date")
+    days = (end_date - start_date).days
+    if days < 0:
+        fail("INVALID_EFFECTIVE_DATE", "FIR", "negative_accrual_interval")
+    basis = 360 if convention == "ACT/360" else 365
+    return from_fraction(notional.fraction * annual_rate.fraction * Fraction(days, basis), notional.currency)
+
+
+def settlement_projection(amount: RationalAmount, precision: int, mode: str) -> tuple[str, RationalAmount]:
+    if amount.fraction <= 0:
+        fail("INVALID_OBLIGATION_AMOUNT", "FIR", "obligation_amount_must_be_positive")
+    if not isinstance(precision, int) or isinstance(precision, bool) or not 0 <= precision <= 9:
+        fail("INVALID_PROFILE", "PROFILE", "invalid_settlement_precision")
+    if mode not in {"half_even", "half_up", "toward_zero"}:
+        fail("UNSUPPORTED_ROUNDING_MODE", "FIR", "unsupported_rounding_mode")
+    scale = 10 ** precision
+    units, remainder = divmod(amount.fraction.numerator * scale, amount.fraction.denominator)
+    twice = 2 * remainder
+    if mode == "half_up" and twice >= amount.fraction.denominator:
+        units += 1
+    elif mode == "half_even" and (twice > amount.fraction.denominator or
+                                  (twice == amount.fraction.denominator and units % 2 == 1)):
+        units += 1
+    if units == 0:
+        fail("SETTLEMENT_AMOUNT_ROUNDS_TO_ZERO", "FIR", "settlement_projection_is_zero")
+    whole, fractional = divmod(units, scale)
+    settlement = f"{whole}" if precision == 0 else f"{whole}.{fractional:0{precision}d}"
+    projected = Fraction(units, scale)
+    difference = from_fraction(projected - amount.fraction, amount.currency)
+    return settlement, difference
+
+
+def _validate_unicode(value: Any, path: str = "$") -> None:
+    if isinstance(value, str):
+        if any(0xD800 <= ord(ch) <= 0xDFFF for ch in value):
+            fail("INVALID_UNICODE_SCALAR", "C14N", "unpaired_surrogate", path)
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                fail("CANONICALIZATION_ERROR", "C14N", "object_key_must_be_string", path)
+            _validate_unicode(key, path)
+            _validate_unicode(item, f"{path}.{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _validate_unicode(item, f"{path}[{index}]")
+    elif isinstance(value, float):
+        fail("INVALID_JSON_NUMBER", "C14N", "floating_point_forbidden", path)
+    elif isinstance(value, int) and not isinstance(value, bool):
+        if abs(value) > 9_007_199_254_740_991:
+            fail("INVALID_JSON_NUMBER", "C14N", "integer_out_of_safe_range", path)
+    elif value is not None and not isinstance(value, bool):
+        fail("CANONICALIZATION_ERROR", "C14N", "unsupported_canonical_type", path)
+
+
+def _pairs_no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            fail("DUPLICATE_OBJECT_KEY", "C14N", "duplicate_json_object_key", key)
+        result[key] = value
+    return result
+
+
+def parse_strict_json(raw: str | bytes) -> Any:
+    try:
+        text = raw.decode("utf-8", errors="strict") if isinstance(raw, bytes) else raw
+        value = json.loads(
+            text,
+            object_pairs_hook=_pairs_no_duplicates,
+            parse_float=lambda _: fail("INVALID_JSON_NUMBER", "C14N", "fractional_json_number_forbidden"),
+            parse_int=lambda token: _parse_bounded_int(token),
+            parse_constant=lambda _: fail("INVALID_JSON_NUMBER", "C14N", "non_json_numeric_constant"),
+        )
+        _validate_unicode(value)
+        return value
+    except FIR12Error:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError) as exc:
+        fail("CANONICALIZATION_ERROR", "C14N", "invalid_json_input", detail=str(exc))
+
+
+def _parse_bounded_int(token: str) -> int:
+    if not re.fullmatch(r"(?:0|-?[1-9][0-9]*)", token):
+        fail("INVALID_JSON_NUMBER", "C14N", "noncanonical_integer_token")
+    value = int(token)
+    if abs(value) > 9_007_199_254_740_991:
+        fail("INVALID_JSON_NUMBER", "C14N", "integer_out_of_safe_range")
+    return value
+
+
+def canonical_bytes(value: Any) -> bytes:
+    _validate_unicode(value)
+    try:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                          allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        fail("CANONICALIZATION_ERROR", "C14N", "canonical_encoding_failed", detail=str(exc))
+
+
+def domain_hash(domain: str, value: Any, excluded_field: str | None = None) -> str:
+    payload = dict(value)
+    if excluded_field:
+        payload.pop(excluded_field, None)
+    data = canonical_bytes(payload)
+    return hashlib.sha256(domain.encode("ascii") + b"\\x00" + data).hexdigest()
+
+
+def record_hash(record: Mapping[str, Any]) -> str:
+    return domain_hash("FIR-C14N/1.2", record, "record_hash")
+
+
+def event_hash(event: Mapping[str, Any]) -> str:
+    return domain_hash("FK-EVENT/1.2", event, "event_hash")
+
+
+def profile_hash(profile: Mapping[str, Any]) -> str:
+    return domain_hash("FK-EXEC-PROFILE/1.2", profile, "profile_hash")
+
+
+EVENT_REQUIRED = {
+    "event_id", "event_type", "event_schema_version", "producer_namespace", "producer_id",
+    "stream_id", "producer_sequence", "contract_id", "contract_content_hash", "event_time",
+    "effective_date", "correlation_id", "causation_id", "payload", "SET", "profile_id",
+    "profile_hash", "provenance_refs", "event_hash",
+}
+PAYLOAD_REQUIRED = {
+    "CONTRACT_OBSERVATION": {"observation_id", "underlying_or_instrument", "source", "observed_at",
+        "value_kind", "exact_value", "quality", "source_hash"},
+    "COUPON_EVALUATION_INPUT": {"coupon_period", "observation_reference", "eligibility_inputs",
+        "accrual_start", "accrual_end", "day_count_convention"},
+    "COUPON_EVALUATION_RESULT": {"coupon_period", "eligible", "currency", "source_observations", "rule_feature_id"},
+    "AUTOCALL_EVALUATION_RESULT": {"observation_reference", "triggered", "trigger_feature_id",
+        "redemption_feature_id", "source_observations"},
+    "PRINCIPAL_MATURITY_TRIGGER": {"trigger_kind", "lifecycle_feature_id", "source_observations",
+        "exact_principal_amount"},
+    "CORRECTION": {"target_event", "action", "reason", "replacement_or_reversal_reference"},
+    "STREAM_RESET": {"prior_stream", "final_sequence", "reason", "authorized_control_reference"},
+    "REPLAY_CONTROL": {"replay_id", "checkpoint_id", "target_sequence", "reason"},
+}
+
+
+def _utc_timestamp(value: Any, field: str) -> datetime:
+    if not isinstance(value, str):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "timestamp_required", field)
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_timestamp", field)
+    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "timestamp_must_be_utc", field)
+    return parsed
+
+
+def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_hash: str) -> str:
+    missing = EVENT_REQUIRED - set(event)
+    if missing:
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "missing_event_fields", fields=sorted(missing))
+    if event["event_type"] not in PAYLOAD_REQUIRED:
+        fail("UNKNOWN_EVENT_TYPE", "EVENT", "unknown_event_family")
+    if event["event_schema_version"] != "1.2":
+        fail("UNSUPPORTED_VERSION_TUPLE", "EVENT", "unsupported_event_schema")
+    if tuple(event["SET"]) != SET:
+        fail("UNSUPPORTED_VERSION_TUPLE", "EVENT", "semantic_execution_tuple_mismatch")
+    if event["profile_id"] != profile_id or event["profile_hash"] != pinned_profile_hash:
+        fail("PROFILE_HASH_MISMATCH", "PROFILE", "event_profile_binding_mismatch")
+    for field in ("event_id", "producer_namespace", "producer_id", "stream_id", "contract_id", "correlation_id"):
+        if not isinstance(event[field], str) or not event[field]:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "required_identity_string", field)
+    if not isinstance(event["producer_sequence"], int) or isinstance(event["producer_sequence"], bool) or event["producer_sequence"] < 1:
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_producer_sequence", "producer_sequence")
+    _utc_timestamp(event["event_time"], "event_time")
+    try:
+        date.fromisoformat(event["effective_date"])
+    except (TypeError, ValueError):
+        fail("INVALID_EFFECTIVE_DATE", "EVENT", "invalid_effective_date")
+    if event["causation_id"] is not None and not isinstance(event["causation_id"], str):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_causation_id")
+    payload = event["payload"]
+    if not isinstance(payload, Mapping) or PAYLOAD_REQUIRED[event["event_type"]] - set(payload):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "payload_schema_invalid", event_type=event["event_type"])
+    if event["event_type"] in FINANCIAL_FAMILIES:
+        seq = event.get("contract_observation_sequence")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "observation_sequence_required")
+    if event["event_type"] == "COUPON_EVALUATION_RESULT" and payload.get("eligible"):
+        if "exact_coupon_amount" not in payload:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "eligible_coupon_requires_amount")
+        RationalAmount.from_mapping(payload["exact_coupon_amount"])
+    if event["event_type"] == "PRINCIPAL_MATURITY_TRIGGER":
+        if payload.get("trigger_kind") not in {"MATURITY", "AUTOCALL"}:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_principal_trigger")
+        RationalAmount.from_mapping(payload["exact_principal_amount"])
+    if event["event_type"] == "CONTRACT_OBSERVATION":
+        kind = payload.get("value_kind")
+        if kind not in {"PRICE", "LEVEL", "RATIO", "MONETARY"}:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_observation_value_kind")
+        if kind == "MONETARY" and not payload.get("currency"):
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "monetary_observation_requires_currency")
+        if kind != "MONETARY" and "currency" in payload:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "non_monetary_observation_must_not_have_currency")
+    if len(canonical_bytes({k: v for k, v in event.items() if k != "event_hash"})) > HARD_LIMITS["event_bytes"]:
+        fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_envelope_limit")
+    if len(canonical_bytes(payload)) > HARD_LIMITS["event_payload_bytes"]:
+        fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_payload_limit")
+    digest = event_hash(event)
+    if event["event_hash"] != digest:
+        fail("EVENT_HASH_MISMATCH", "EVENT", "event_hash_mismatch")
+    return digest
+
+
+def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
+                 pinned_profile_hash: str, same_observation_groups: set[tuple[int, str]] | None = None
+                 ) -> tuple[Mapping[str, Any], ...]:
+    if len(events) > HARD_LIMITS["batch_events"]:
+        fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_batch_limit")
+    groups = same_observation_groups or set()
+    seen_identity: dict[tuple[str, str], str] = {}
+    streams: dict[tuple[str, str, str, str], list[Mapping[str, Any]]] = {}
+    unique: list[Mapping[str, Any]] = []
+    for event in events:
+        digest = validate_event(event, profile_id, pinned_profile_hash)
+        identity = (event["producer_namespace"], event["event_id"])
+        prior = seen_identity.get(identity)
+        if prior is not None:
+            if prior != digest:
+                fail("EVENT_ID_CONTENT_CONFLICT", "EVENT", "event_identity_reused_with_new_content")
+            continue
+        seen_identity[identity] = digest
+        stream_key = (event["producer_namespace"], event["producer_id"], event["contract_id"], event["stream_id"])
+        streams.setdefault(stream_key, []).append(event)
+        unique.append(event)
+    for stream_key, stream_events in streams.items():
+        ordered = sorted(stream_events, key=lambda item: item["producer_sequence"])
+        if len(ordered) > HARD_LIMITS["sequence_window"]:
+            fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "producer_sequence_window_limit")
+        expected = 1
+        for item in ordered:
+            sequence = item["producer_sequence"]
+            if sequence != expected:
+                fail("PRODUCER_SEQUENCE_GAP", "EVENT", "producer_sequence_gap",
+                     stream=stream_key, expected=expected, received=sequence)
+            expected += 1
+    observation_owner: dict[int, str] = {}
+    for item in unique:
+        if item["event_type"] not in FINANCIAL_FAMILIES:
+            continue
+        sequence = item["contract_observation_sequence"]
+        group = item.get("same_observation_group")
+        prior = observation_owner.get(sequence)
+        if prior is not None and (not group or (sequence, group) not in groups):
+            fail("EVENT_ORDER_AMBIGUOUS", "EVENT", "duplicate_contract_observation_sequence",
+                 observation_sequence=sequence)
+        observation_owner[sequence] = group or item["event_id"]
+
+    def key(item: Mapping[str, Any]) -> tuple[Any, ...]:
+        financial = item["event_type"] in FINANCIAL_FAMILIES
+        return (
+            0 if financial else 1,
+            item.get("contract_observation_sequence", 0) if financial else 0,
+            item["effective_date"],
+            FAMILY_PRIORITY[item["event_type"]],
+            item["producer_namespace"].encode("utf-8"),
+            item["producer_id"].encode("utf-8"),
+            item["stream_id"].encode("utf-8"),
+            item["producer_sequence"],
+            item["event_id"].encode("utf-8"),
+        )
+    return tuple(sorted(unique, key=key))
+
+
+def validate_profile(profile: Mapping[str, Any]) -> str:
+    required = {"profile_id", "profile_schema_version", "SET", "currency_registry_id",
+                "currency_registry_hash", "calendar_id", "calendar_hash", "ordering_policy_id",
+                "ordering_policy_hash", "settlement_precision", "rounding_modes",
+                "effective_from", "effective_until", "profile_hash"}
+    if required - set(profile):
+        fail("INVALID_PROFILE", "PROFILE", "profile_fields_missing")
+    if tuple(profile["SET"]) != SET:
+        fail("UNSUPPORTED_VERSION_TUPLE", "PROFILE", "profile_set_mismatch")
+    actual = profile_hash(profile)
+    if actual != profile["profile_hash"]:
+        fail("PROFILE_HASH_MISMATCH", "PROFILE", "profile_hash_invalid")
+    if not 0 <= profile["settlement_precision"] <= 9:
+        fail("INVALID_PROFILE", "PROFILE", "profile_precision_invalid")
+    if not set(profile["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}:
+        fail("INVALID_PROFILE", "PROFILE", "profile_rounding_mode_invalid")
+    return actual
+
+
+def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
+                    contract_id: str, contract_hash: str, cca_id: str, cca_hash: str,
+                    profile: Mapping[str, Any], source_event_refs: Sequence[Mapping[str, str]],
+                    lifecycle_cause: str, source_balance_ref: str | None = None,
+                    source_principal_ref: str | None = None, payment_reason: str | None = None,
+                    refund_reason: str | None = None, original_obligation_ref: str | None = None,
+                    principal_trigger_kind: str | None = None,
+                    principal_basis: RationalAmount | None = None,
+                    lifecycle_feature_id: str | None = None,
+                    created_at: str | None = None) -> dict[str, Any]:
+    if kind not in {"PaymentObligation", "RefundObligation", "PrincipalPaymentObligation"}:
+        fail("INVALID_OBLIGATION_AMOUNT", "FIR", "unknown_obligation_type")
+    if kind == "PrincipalPaymentObligation" and (not source_principal_ref or not principal_basis or
+                                                  principal_trigger_kind not in {"MATURITY", "AUTOCALL"}):
+        fail("INVALID_OBLIGATION_AMOUNT", "FIR", "principal_fields_required")
+    if kind == "PaymentObligation" and not payment_reason:
+        fail("INVALID_OBLIGATION_AMOUNT", "FIR", "payment_reason_required")
+    if kind == "RefundObligation" and (not refund_reason or not original_obligation_ref):
+        fail("INVALID_OBLIGATION_AMOUNT", "FIR", "refund_fields_required")
+    precision = profile["settlement_precision"]
+    mode = profile["rounding_mode"]
+    if mode not in profile["rounding_modes"]:
+        fail("UNSUPPORTED_ROUNDING_MODE", "PROFILE", "rounding_mode_not_allowed")
+    settlement, difference = settlement_projection(exact_amount, precision, mode)
+    body: dict[str, Any] = {
+        "record_id": record_id, "record_type": kind, "record_schema_version": "1.2",
+        "contract_id": contract_id, "contract_hash": contract_hash,
+        "cca_id": cca_id, "cca_hash": cca_hash, "exact_amount": exact_amount.to_dict(),
+        "settlement_amount": settlement, "rounding_difference": difference.to_dict(),
+        "currency": exact_amount.currency, "settlement_precision": precision, "rounding_mode": mode,
+        "currency_registry_id": profile["currency_registry_id"],
+        "currency_registry_hash": profile["currency_registry_hash"],
+        "settlement_profile_id": profile.get("settlement_profile_id"),
+        "execution_profile_id": profile["profile_id"], "execution_profile_hash": profile["profile_hash"],
+        "SET": list(SET), "source_event_refs": list(source_event_refs),
+        "source_balance_ref": source_balance_ref, "lifecycle_cause": lifecycle_cause,
+        "created_at": created_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "predecessor_refs": [], "provenance_root": record_id,
+    }
+    if kind == "PrincipalPaymentObligation":
+        body.update({"source_principal_ref": source_principal_ref,
+                     "principal_basis": principal_basis.to_dict(),
+                     "trigger_kind": principal_trigger_kind,
+                     "lifecycle_feature_id": lifecycle_feature_id})
+    elif kind == "PaymentObligation":
+        body["payment_reason"] = payment_reason
+    else:
+        body.update({"refund_reason": refund_reason, "original_obligation_ref": original_obligation_ref})
+    body["record_hash"] = record_hash(body)
+    return body
+
+
+@dataclass(frozen=True)
+class CompiledContractArtifact:
+    value: Mapping[str, Any]
+
+    def validate(self, profile: Mapping[str, Any], verify_cca: Callable[[Mapping[str, Any]], bool]) -> None:
+        required = {"cca_schema_version", "source_language_version", "source_contract_id",
+                    "source_contract_hash", "compiler_name", "compiler_version", "compiler_build",
+                    "compiled_contract_id", "compiled_contract_hash", "stable_feature_ids",
+                    "calendar_id", "calendar_version", "currency", "exact_notional",
+                    "exact_rate", "day_count_convention", "contractual_dates", "normalized_rules"}
+        if required - set(self.value):
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_fields_missing")
+        if self.value["source_language_version"] != "PSL/1.1":
+            fail("UNSUPPORTED_VERSION_TUPLE", "RUNTIME", "unsupported_source_language")
+        if not verify_cca(self.value):
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_hash_verification_failed")
+        if self.value["calendar_id"] != profile["calendar_id"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_calendar_mismatch")
+        if self.value["currency"] not in profile.get("currency_registry", {}):
+            fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
+        if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"}:
+            fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "FIR", "cca_day_count_unsupported")
+        unsupported = set(self.value["stable_feature_ids"]) - set(profile.get("supported_feature_ids", ()))
+        if unsupported:
+            fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "cca_feature_not_supported",
+                 features=sorted(unsupported))
+
+
+@dataclass(frozen=True)
+class RuntimeResult:
+    state: Mapping[str, Any]
+    ordered_event_ids: tuple[str, ...]
+    obligations: tuple[Mapping[str, Any], ...]
+    transitions: tuple[Mapping[str, Any], ...]
+    set: tuple[str, ...]
+    profile_id: str
+    profile_hash: str
+    cca_hash: str
+
+
+class FIR12Runtime:
+    """Deterministic, side-effect-free logical reducer with explicit feature handlers.
+
+    Handlers receive a private state copy and one validated event. A handler must
+    return (new_state, emitted_records). No implicit PSL payoff rule is invented.
+    """
+    def __init__(self, handlers: Mapping[str, Callable[[dict[str, Any], Mapping[str, Any], Mapping[str, Any]], tuple[dict[str, Any], Sequence[Mapping[str, Any]]]]] | None = None):
+        self.handlers = dict(handlers or {})
+
+    def execute(self, *, cca: CompiledContractArtifact, profile: Mapping[str, Any],
+                events: Sequence[Mapping[str, Any]], initial_state: Mapping[str, Any] | None = None,
+                verify_cca: Callable[[Mapping[str, Any]], bool] | None = None) -> RuntimeResult:
+        if verify_cca is None:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_verifier_required")
+        pinned_hash = validate_profile(profile)
+        cca.validate(profile, verify_cca)
+        for event in events:
+            if event.get("contract_id") != self._contract_id(cca.value) or event.get("contract_content_hash") != cca.value["source_contract_hash"]:
+                fail("CONTRACT_HASH_MISMATCH", "EVENT", "event_contract_binding_mismatch")
+        ordered = order_events(events, profile["profile_id"], pinned_hash)
+        state = copy.deepcopy(dict(initial_state or {}))
+        obligations: list[Mapping[str, Any]] = []
+        transitions: list[Mapping[str, Any]] = []
+        for event in ordered:
+            handler = self.handlers.get(event["event_type"])
+            if handler is None:
+                feature = event["payload"].get("rule_feature_id") or event["payload"].get("lifecycle_feature_id")
+                if feature not in cca.value["stable_feature_ids"]:
+                    fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "no_handler_for_event_feature",
+                         event_type=event["event_type"], feature_id=feature)
+                fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "event_handler_not_registered",
+                     event_type=event["event_type"], feature_id=feature)
+            working = copy.deepcopy(state)
+            new_state, emitted = handler(working, event, cca.value)
+            if not isinstance(new_state, dict):
+                fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "handler_state_must_be_mapping")
+            for record in emitted:
+                if record.get("record_type") not in {"PaymentObligation", "RefundObligation", "PrincipalPaymentObligation"}:
+                    fail("INVALID_LIFECYCLE_TRANSITION", "RUNTIME", "handler_emitted_untyped_record")
+                obligations.append(record)
+            transitions.append({"event_id": event["event_id"], "event_hash": event["event_hash"],
+                                "state_before_hash": hashlib.sha256(canonical_bytes(state)).hexdigest(),
+                                "state_after_hash": hashlib.sha256(canonical_bytes(new_state)).hexdigest()})
+            state = new_state
+        return RuntimeResult(state, tuple(e["event_id"] for e in ordered), tuple(obligations),
+                             tuple(transitions), SET, profile["profile_id"], pinned_hash,
+                             cca.value["compiled_contract_hash"])
+
+    @staticmethod
+    def _contract_id(cca: Mapping[str, Any]) -> str:
+        return cca["source_contract_id"]
