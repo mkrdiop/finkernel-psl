@@ -36,6 +36,8 @@ jobs:
           python -m json.tool schemas/fir/v1/fir.schema.json > /dev/null
           python -m json.tool schemas/fir/v1_1/fir.schema.json > /dev/null
           python -m json.tool schemas/fir/v1_1/lifecycle-records.schema.json > /dev/null
+          python -m json.tool schemas/fir/v1_1/fir-document.schema.json > /dev/null
+          python -m json.tool tests/fixtures/fir_1_1_canonical_vectors.json > /dev/null
           python -m json.tool tests/conformance/psl_1_0_runtime_vectors.json > /dev/null
       - name: Compile Python sources
         run: python -m compileall -q src tests
