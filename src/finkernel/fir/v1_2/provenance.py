@@ -1,0 +1,46 @@
+"""Content-addressed provenance graph for FIR/1.2 lifecycle evidence."""
+from __future__ import annotations
+from dataclasses import dataclass, field
+from typing import Any
+from .errors import FIR12Error
+from .hashing import domain_hash
+NODE_TYPES={"SOURCE_CONTRACT","CCA","SOURCE_OBSERVATION","FK_EVENT","EXECUTION_PROFILE","CALENDAR_SNAPSHOT",
+ "CURRENCY_REGISTRY","ACCRUAL_COMPONENT","COUPON_MEMORY_BALANCE","LIFECYCLE_TRANSITION","OBLIGATION","ADJUSTMENT","CORRECTION"}
+EDGE_TYPES={"COMPILED_FROM","OBSERVED_BY","EMITTED_AS","USES_PROFILE","USES_CALENDAR","USES_REGISTRY","ACCRUED_FROM",
+ "AGGREGATES","TRIGGERS","ROUNDED_FROM","SUPERSEDES","REVERSES","USES_CCA"}
+@dataclass(frozen=True)
+class ProvenanceNode:
+    node_id:str; node_type:str; schema_version:str; content_hash:str; attributes:dict[str,Any]
+@dataclass(frozen=True)
+class ProvenanceEdge:
+    edge_id:str; edge_type:str; from_node_id:str; to_node_id:str
+@dataclass
+class ProvenanceGraph:
+    nodes:dict[str,ProvenanceNode]=field(default_factory=dict)
+    edges:dict[str,ProvenanceEdge]=field(default_factory=dict)
+    def add_node(self,node_id:str,node_type:str,attributes:dict[str,Any],schema_version:str="FK-PROVENANCE/1.2")->ProvenanceNode:
+        if node_type not in NODE_TYPES:raise FIR12Error("PROVENANCE_NODE_TYPE_INVALID","PROVENANCE","unknown provenance node type")
+        body={"node_id":node_id,"node_type":node_type,"schema_version":schema_version,"attributes":attributes}
+        node=ProvenanceNode(node_id,node_type,schema_version,domain_hash("FK-PROVENANCE-NODE/1.2",body),attributes)
+        prior=self.nodes.get(node_id)
+        if prior and prior!=node:raise FIR12Error("PROVENANCE_ID_CONFLICT","PROVENANCE","immutable provenance node ID reused with changed content")
+        self.nodes[node_id]=node;return node
+    def add_edge(self,edge_type:str,from_node_id:str,to_node_id:str)->ProvenanceEdge:
+        if edge_type not in EDGE_TYPES:raise FIR12Error("PROVENANCE_EDGE_TYPE_INVALID","PROVENANCE","unknown provenance edge type")
+        if from_node_id not in self.nodes or to_node_id not in self.nodes:raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","edge endpoint does not exist")
+        edge_id=domain_hash("FK-PROVENANCE-EDGE/1.2",{"edge_type":edge_type,"from":from_node_id,"to":to_node_id})
+        edge=ProvenanceEdge(edge_id,edge_type,from_node_id,to_node_id);self.edges[edge_id]=edge;return edge
+    def validate_obligation(self,obligation_node_id:str)->None:
+        obligation=self.nodes.get(obligation_node_id)
+        if obligation is None or obligation.node_type!="OBLIGATION":raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","obligation provenance node is missing")
+        incoming=[e for e in self.edges.values() if e.to_node_id==obligation_node_id]
+        present={self.nodes[e.from_node_id].node_type for e in incoming}
+        required={"SOURCE_CONTRACT","CCA","FK_EVENT","EXECUTION_PROFILE","CALENDAR_SNAPSHOT","CURRENCY_REGISTRY","LIFECYCLE_TRANSITION"}
+        if not required.issubset(present):raise FIR12Error("PROVENANCE_INCOMPLETE","PROVENANCE","obligation provenance graph lacks required source edges",{"missing":sorted(required-present)})
+    def to_dict(self)->dict[str,Any]:
+        return {"nodes":[{"node_id":n.node_id,"node_type":n.node_type,"schema_version":n.schema_version,"content_hash":n.content_hash,"attributes":n.attributes}
+                         for n in sorted(self.nodes.values(),key=lambda x:x.node_id)],
+                "edges":[{"edge_id":e.edge_id,"edge_type":e.edge_type,"from_node_id":e.from_node_id,"to_node_id":e.to_node_id}
+                         for e in sorted(self.edges.values(),key=lambda x:x.edge_id)]}
+    @property
+    def content_hash(self)->str:return domain_hash("FK-PROVENANCE-GRAPH/1.2",self.to_dict())
