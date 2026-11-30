@@ -1,6 +1,6 @@
 # IP-04 — PSL 1.1 / FIR 1.1 Conformance & Non-Regression Dossier
 
-**Status:** IP-04 conformance controls implemented; final branch-specific hosted CI verification pending.  
+**Status:** IP-04 branch-specific hosted CI matrix verified successfully on Python 3.10, 3.11 and 3.12; evidence recorded below. Pending formal Project Owner acceptance.  
 **Branch:** `psl-1.1/ip-04-conformance`  
 **Parent runtime baseline:** `psl-1.1/ip-03-runtime` at `0fd948c465f97f75b08dc82d6aa9af98ecf4510c`  
 **Frozen PSL 1.0 / FIR 1.0 baseline:** `4137f31f13655d89a722c2213227daae44f2a42b`  
@@ -10,7 +10,7 @@
 
 IP-04 verifies that the separately versioned PSL 1.1 / FIR 1.1 implementation conforms to its versioned schemas and executable contracts, while the frozen PSL 1.0 / FIR 1.0 implementation and its conformance assets remain unchanged.
 
-IP-04 is complete only when the full hosted CI matrix on this branch passes on Python 3.10, 3.11 and 3.12, and the repository-level frozen-baseline integrity test passes in each job. A prior green run on the parent IP-03 branch is supporting evidence, not a substitute for the IP-04 branch-specific run.
+IP-04's technical CI acceptance condition is satisfied when the full hosted CI matrix on this branch passes on Python 3.10, 3.11 and 3.12, including the repository-level frozen-baseline integrity test in each job. The definitive branch-specific run and job evidence are recorded in Section 4. Formal IP-04 closure remains subject to Project Owner review and acceptance.
 
 ## 2. Requirement-to-evidence matrix
 
@@ -56,7 +56,59 @@ The workflow runs, on each supported Python version:
 7. Existing SFI-13 lifecycle, trace and ledger regression.
 8. FK-RUNTIME 1.1 calendar, event, lifecycle and replay tests.
 
-## 4. Retrieved parent-branch CI evidence
+## 4. Definitive IP-04 branch-specific GitHub Actions evidence
+
+The definitive IP-04 hosted CI run completed successfully on the IP-04 branch itself.
+
+| Evidence field | Recorded value |
+|---|---|
+| Workflow | Finkernel CI |
+| GitHub Actions run | [Run #310](https://github.com/mkrdiop/finkernel-psl/actions/runs/46464490790) |
+| Run ID | `46464490790` |
+| Branch | `psl-1.1/ip-04-conformance` |
+| Event | `push` |
+| Tested commit | `769e82e0b4b2db8e753a4ba88dcec7200b7cb548` |
+| Display title | Fix FIR 1.1 conformance validation for JSON array inputs |
+| Run conclusion | **SUCCESS** |
+| Completed at | `2026-11-30T16:40:27Z` |
+
+### 4.1 Python matrix — definitive job results
+
+| Python | Job ID | Conclusion |
+|---|---:|---|
+| 3.10 | `142009336006` | **SUCCESS** |
+| 3.11 | `142009335180` | **SUCCESS** |
+| 3.12 | `142009334555` | **SUCCESS** |
+
+All three jobs completed successfully. No job failed.
+
+### 4.2 Verification steps executed in each job
+
+Each of the three Python jobs reports successful completion of the following workflow steps:
+
+1. Set up job; checkout; set up the requested Python version.
+2. Install compiler and test dependencies.
+3. Validate versioned JSON Schemas.
+4. Compile Python sources.
+5. Run M1 compiler, schema, golden-vector and property tests.
+6. Run FIR 1.1 data-model and canonicalization tests.
+7. Run PSL 1.0 and PSL/FIR 1.1 conformance and frozen-baseline-isolation gates.
+8. Run production SFI-12 scheduler tests.
+9. Run production SFI-13 lifecycle, trace and ledger tests.
+10. Run FK-RUNTIME 1.1 calendar, event, lifecycle and replay tests.
+11. Complete post-job cleanup steps.
+
+The branch-specific conformance/isolation gate is therefore included in the green matrix, rather than inferred from the parent IP-03 run.
+
+### 4.3 Corrective change included in the tested commit
+
+The successful run tested commit `769e82e0b4b2db8e753a4ba88dcec7200b7cb548`. This commit fixes FIR 1.1 cross-layer conformance validation to validate the fixture using JSON input semantics (`model_validate_json(json.dumps(fir))`), preserving strict model validation while correctly accepting JSON array representations. This resolves the earlier strict-Pydantic tuple/list mismatch; the definitive CI run then passed all three matrix jobs.
+
+**Evidence:** [GitHub Actions — Finkernel CI, Run #310](https://github.com/mkrdiop/finkernel-psl/actions/runs/46464490790).
+
+**Conclusion:** the IP-04 branch-specific hosted CI matrix is green on Python 3.10, 3.11 and 3.12, including the PSL/FIR 1.1 conformance and frozen 1.0 baseline-isolation checks. This establishes technical CI evidence; it does not by itself constitute formal Project Owner acceptance or authorize PR creation, merge, deployment, migration or runtime transition.
+
+## 5. Retrieved parent-branch CI evidence
 
 The latest previously retrieved complete matrix, GitHub Actions run **#46455337362**, completed successfully:
 - Python 3.10: success; all listed steps completed.
@@ -69,7 +121,7 @@ Evidence: https://github.com/mkrdiop/finkernel-psl/actions/runs/46455337362
 
 **Qualification:** this is the verified parent-IP-03 matrix. It does not contain the IP-04 cross-layer conformance test or executable frozen-baseline gate, so it is not counted as final IP-04 acceptance evidence.
 
-## 5. Frozen baseline compare
+## 6. Frozen baseline compare
 
 A fresh GitHub compare of the current IP-04 branch `psl-1.1/ip-04-conformance` against frozen baseline `4137f31f13655d89a722c2213227daae44f2a42b` reported:
 - 93 commits ahead;
@@ -82,7 +134,7 @@ Compare endpoint evidence: https://github.com/mkrdiop/finkernel-psl/compare/4137
 
 The branch is 0 commits behind the frozen baseline. The executable CI assertion independently enforces the same protected-path invariant.
 
-## 6. Preserved boundaries and exclusions
+## 7. Preserved boundaries and exclusions
 
 - PSL 1.0 / FIR 1.0 remain frozen and unchanged.
 - IP-04 does not change financial semantics, schemas, models, canonicalization or runtime behavior.
@@ -91,15 +143,16 @@ The branch is 0 commits behind the frozen baseline. The executable CI assertion 
 - No PR, merge, deployment, migration or runtime transition is performed.
 - M2 remains open; M3 remains inactive.
 
-## 7. Completion checklist
+## 8. Completion checklist
 
 - [x] Cross-layer PSL/FIR 1.1 schema, fixture and dispatch tests added.
 - [x] Baseline immutability assertion added.
 - [x] CI checkout configured with full history.
 - [x] Parent IP-03 Python 3.10/3.11/3.12 matrix retrieved and green (supporting evidence only).
-- [ ] IP-04 Python 3.10 hosted CI green.
-- [ ] IP-04 Python 3.11 hosted CI green.
-- [ ] IP-04 Python 3.12 hosted CI green.
-- [ ] IP-04 baseline-isolation test passes in all three jobs.
+- [x] IP-04 Python 3.10 hosted CI green — job `142009336006`.
+- [x] IP-04 Python 3.11 hosted CI green — job `142009335180`.
+- [x] IP-04 Python 3.12 hosted CI green — job `142009334555`.
+- [x] IP-04 baseline-isolation and PSL/FIR 1.1 conformance gates pass in all three jobs.
 - [x] Final IP-04 branch compare: 93 commits ahead, 0 behind; no existing PSL/FIR 1.0 artifact modified/deleted.
-- [ ] IP-04 hosted run URL/commit and all three job conclusions recorded.
+- [x] IP-04 hosted run #310 URL, tested commit and all three job conclusions recorded.
+- [ ] Formal Project Owner review and acceptance of IP-04.
