@@ -60,8 +60,8 @@ Unknown event types fail. Payload schemas define exact required fields, units, r
 The immutable ordering policy is pinned by policy ID, version and hash in the profile. Financially relevant events MUST have a unique contract_observation_sequence per contract. Runtime MUST NOT manufacture this sequence from arrival time, timestamps, producer ID or sequence.
 
 Ordering key:
-1. effective_date ascending;
-2. contract_observation_sequence ascending;
+1. contract_observation_sequence ascending (authoritative financial order);
+2. effective_date ascending (consistency check and deterministic secondary key);
 3. event-family priority ascending;
 4. producer_namespace bytewise UTF-8 ascending;
 5. producer_id bytewise UTF-8 ascending;
