@@ -87,3 +87,9 @@ def test_record_hashes_use_their_own_domains_and_are_order_deterministic():
  with pytest.raises(ValueError): compute_record_hash(records[0],"PAYMENT_OBLIGATION")
  with pytest.raises(ValueError): compute_record_hash(records[0],"FIR_1_0")
  assert PROFILE_ID=="FIR-C14N/1.1"
+
+def test_lifecycle_identity_must_match_its_provenance_record_id():
+ record=copy.deepcopy(_records()[0])
+ record["provenance"]["record_id"]="00000000-0000-4000-8000-000000000099"
+ with pytest.raises(ValidationError):
+  TypeAdapter(FIR11LifecycleRecord).validate_json(json.dumps(record))
