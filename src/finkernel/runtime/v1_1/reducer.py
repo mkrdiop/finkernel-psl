@@ -223,58 +223,81 @@ def reduce_lifecycle(*, contract, contract_hash: str, events: EventStream,
         elif event.event_kind == "OBSERVATION_FIXING":
             values = _performance_values(payload, expected_underlyings)
             worst = min(values)
-            start = date.fromisoformat(payload["accrual_start_date"])
-            fraction = _day_fraction(start, event_date, contract.execution_terms.coupon.day_count)
-            exact_coupon = (exact_decimal(contract.terms.notional.amount)
-                            * exact_decimal(coupon.params.annual_rate) * fraction)
-            accrued = exact_coupon + memory
-            eligible = _condition(worst, coupon.params.condition.operator,
-                                  exact_decimal(coupon.params.condition.threshold))
-            if eligible and accrued > 0:
-                balance_id = _uuid(contract_hash + ":" + event.event_id + ":coupon-balance")
+            observation_index = int(payload.get("observation_index", event.sequence))
+            autocall_triggered = bool(autocalls) and observation_index >= autocalls[0].params.start_observation and _condition(
+                worst, autocalls[0].params.trigger.operator,
+                exact_decimal(autocalls[0].params.trigger.threshold))
+            priority = tuple(contract.execution_terms.same_date_priority)
+            if len(priority) != 3 or set(priority) != {"coupon", "autocall", "capital_redemption"}:
+                raise LifecycleError("FK-RUNTIME-E-PRIORITY-001", "Same-date priority must define coupon, autocall and capital redemption exactly once")
+            autocall_precedes_coupon = autocall_triggered and priority.index("autocall") < priority.index("coupon")
+
+            def issue_memory_payment(action_key: str) -> None:
+                nonlocal memory, source_ids
+                if memory <= 0:
+                    return
+                bal_id = _uuid(contract_hash + ":" + event.event_id + ":" + action_key + ":balance")
                 memory_records.append(FIR11CouponMemoryBalance(
-                    record_type="coupon_memory_balance", balance_id=balance_id,
+                    record_type="coupon_memory_balance", balance_id=bal_id,
                     product_id=contract.product.id, contract_hash=contract_hash,
                     currency=contract.execution_terms.coupon.settlement_currency,
-                    exact_amount=decimal_text(accrued), as_of=event.effective_date,
-                    source_event_ids=tuple(dict.fromkeys(source_ids + [event.event_id])),
-                    provenance=_provenance(record_id=balance_id, event=event, contract_hash=contract_hash),
+                    exact_amount=decimal_text(memory), as_of=event.effective_date,
+                    source_event_ids=tuple(dict.fromkeys(source_ids or [event.event_id])),
+                    provenance=_provenance(record_id=bal_id, event=event, contract_hash=contract_hash),
                 ))
-                obligations.append(_make_obligation(amount=accrued, event=event, contract=contract,
-                    contract_hash=contract_hash, balance_ids=(balance_id,), action_key="coupon-payment",
+                obligations.append(_make_obligation(amount=memory, event=event, contract=contract,
+                    contract_hash=contract_hash, balance_ids=(bal_id,), action_key=action_key,
                     calendar_bundle=calendar_bundle))
                 memory, source_ids = Decimal("0"), []
-            elif policy.enabled:
-                memory, source_ids = accrued, source_ids + [event.event_id]
-            else:
-                memory, source_ids = Decimal("0"), []
 
-            if autocalls:
-                ac = autocalls[0]
-                if int(payload.get("observation_index", event.sequence)) >= ac.params.start_observation and _condition(
-                    worst, ac.params.trigger.operator, exact_decimal(ac.params.trigger.threshold)
-                ):
-                    status = "TERMINATED_AUTOCALL"
-                    unpaid_policy = contract.execution_terms.autocall_redemption.unpaid_coupon_policy
-                    if memory > 0 and unpaid_policy == "pay_all":
-                        bal_id = _uuid(contract_hash + ":" + event.event_id + ":autocall-memory")
-                        memory_records.append(FIR11CouponMemoryBalance(
-                            record_type="coupon_memory_balance", balance_id=bal_id,
-                            product_id=contract.product.id, contract_hash=contract_hash,
-                            currency=contract.execution_terms.coupon.settlement_currency,
-                            exact_amount=decimal_text(memory), as_of=event.effective_date,
-                            source_event_ids=tuple(dict.fromkeys(source_ids or [event.event_id])),
-                            provenance=_provenance(record_id=bal_id, event=event, contract_hash=contract_hash),
-                        ))
-                        obligations.append(_make_obligation(amount=memory, event=event, contract=contract,
-                            contract_hash=contract_hash, balance_ids=(bal_id,), action_key="autocall-memory-payment",
-                            calendar_bundle=calendar_bundle))
+            if autocall_precedes_coupon:
+                # Contractual priority suppresses the current coupon evaluation;
+                # only previously accumulated memory is eligible for disposition.
+                if contract.execution_terms.autocall_redemption.unpaid_coupon_policy == "pay_all":
+                    issue_memory_payment("autocall-memory-payment")
+                else:
                     memory, source_ids = Decimal("0"), []
-                    principal = exact_decimal(contract.terms.notional.amount) * exact_decimal(
-                        contract.execution_terms.autocall_redemption.principal_fraction)
-                    principal_obligations.append(_make_principal_obligation(
-                        amount=principal, event=event, contract=contract, contract_hash=contract_hash,
-                        action_key="autocall-principal", calendar_bundle=calendar_bundle))
+                status = "TERMINATED_AUTOCALL"
+            else:
+                start = date.fromisoformat(payload["accrual_start_date"])
+                fraction = _day_fraction(start, event_date, contract.execution_terms.coupon.day_count)
+                exact_coupon = (exact_decimal(contract.terms.notional.amount)
+                                * exact_decimal(coupon.params.annual_rate) * fraction)
+                accrued = exact_coupon + memory
+                eligible = _condition(worst, coupon.params.condition.operator,
+                                      exact_decimal(coupon.params.condition.threshold))
+                if eligible and accrued > 0:
+                    balance_id = _uuid(contract_hash + ":" + event.event_id + ":coupon-balance")
+                    memory_records.append(FIR11CouponMemoryBalance(
+                        record_type="coupon_memory_balance", balance_id=balance_id,
+                        product_id=contract.product.id, contract_hash=contract_hash,
+                        currency=contract.execution_terms.coupon.settlement_currency,
+                        exact_amount=decimal_text(accrued), as_of=event.effective_date,
+                        source_event_ids=tuple(dict.fromkeys(source_ids + [event.event_id])),
+                        provenance=_provenance(record_id=balance_id, event=event, contract_hash=contract_hash),
+                    ))
+                    obligations.append(_make_obligation(amount=accrued, event=event, contract=contract,
+                        contract_hash=contract_hash, balance_ids=(balance_id,), action_key="coupon-payment",
+                        calendar_bundle=calendar_bundle))
+                    memory, source_ids = Decimal("0"), []
+                elif policy.enabled:
+                    memory, source_ids = accrued, source_ids + [event.event_id]
+                else:
+                    memory, source_ids = Decimal("0"), []
+
+                if autocall_triggered:
+                    status = "TERMINATED_AUTOCALL"
+                    if contract.execution_terms.autocall_redemption.unpaid_coupon_policy == "pay_all":
+                        issue_memory_payment("autocall-memory-payment")
+                    else:
+                        memory, source_ids = Decimal("0"), []
+
+            if autocall_triggered:
+                principal = exact_decimal(contract.terms.notional.amount) * exact_decimal(
+                    contract.execution_terms.autocall_redemption.principal_fraction)
+                principal_obligations.append(_make_principal_obligation(
+                    amount=principal, event=event, contract=contract, contract_hash=contract_hash,
+                    action_key="autocall-principal", calendar_bundle=calendar_bundle))
         elif event.event_kind == "MATURITY_REDEMPTION":
             if status != "ACTIVE":
                 raise LifecycleError("FK-RUNTIME-E-TERMINAL-001", "Maturity event after terminal autocall")
