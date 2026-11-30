@@ -15,7 +15,7 @@ FIXTURE = Path(__file__).parents[1] / "fixtures" / "fir_1_1_phoenix.json"
 
 
 def make_contract():
-    return FIR11Contract.model_validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
+    return FIR11Contract.model_validate_json(FIXTURE.read_text(encoding="utf-8"))
 
 
 def make_calendar():
@@ -113,7 +113,7 @@ def test_missing_calendar_hash_fails_closed():
 def test_maturity_disposition_is_explicit_and_evidenced(action, expected_obligations, expected_forfeited):
     raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
     raw["execution_terms"]["maturity_redemption"]["coupon_memory_disposition"]["action"] = action
-    contract, calendar = FIR11Contract.model_validate(raw), make_calendar()
+    contract, calendar = FIR11Contract.model_validate_json(json.dumps(raw)), make_calendar()
     source = contract.execution_terms.performance.initial_fixing_source
     initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {"NKY": "100", "SPX": "100", "SX5E": "100"}})
     observation = make_event("OBSERVATION_FIXING", "2027-04-15", "obs-1",
