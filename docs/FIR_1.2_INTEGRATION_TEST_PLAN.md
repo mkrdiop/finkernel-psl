@@ -47,14 +47,14 @@ No test modules, test fixtures beyond the already materialized normative corpus,
 ## 4. Immutable artifact-loader matrix
 
 ### Positive cases
-- Load one profile with pinned CCA, ISO currency registry, calendar snapshot and event-order policy.
+- Load one profile with pinned CCA, ISO currency registry, calendar snapshot, event-order policy and settlement policy.
 - Verify all domain-separated hashes and every ID/version/hash cross-reference.
 - Return read-only in-memory mappings.
 - Accept only an explicit execution timestamp within the half-open profile interval and before prospective revocation.
 
 ### Negative cases
 - Missing/unreadable/oversized/malformed artifact.
-- Wrong registry, calendar, ordering-policy or CCA ID/version/hash.
+- Wrong registry, calendar, ordering-policy, settlement-policy or CCA ID/version/hash.
 - Registry currency absent, withdrawn or with invalid precision.
 - Invalid calendar dates, duplicate date entries or malformed timezone metadata.
 - Ordering family priorities or ordering-key sequence differ from the runtime contract.
