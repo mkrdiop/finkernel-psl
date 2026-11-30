@@ -8,7 +8,7 @@ import hashlib
 from typing import Any, Iterable
 from finkernel.fir.v1_2.cca import CompiledContractArtifact
 from finkernel.fir.v1_2.errors import FIR12Error
-from finkernel.fir.v1_2.profile import CalendarSnapshot, CurrencyRegistrySnapshot, ExecutionProfile, SET_12
+from finkernel.fir.v1_2.profile import CalendarSnapshot, CurrencyRegistrySnapshot, ExecutionProfile, ProfileRevocation, SET_12
 from finkernel.fir.v1_2.rational import RationalAmount
 from finkernel.fir.v1_2.records import CouponMemoryBalance, FIR12Record, create_obligation
 from finkernel.fir.v1_2.hashing import domain_hash
@@ -27,6 +27,8 @@ class LifecycleState:
     producer_sequences:dict[tuple[str,str,str,str],int]=field(default_factory=dict)
     transition_trace:list[dict[str,Any]]=field(default_factory=list)
     superseded_record_ids:set[str]=field(default_factory=set)
+    superseded_records:list[FIR12Record]=field(default_factory=list)
+    superseded_memory_balances:list[CouponMemoryBalance]=field(default_factory=list)
     provenance_graph:ProvenanceGraph=field(default_factory=ProvenanceGraph)
     def snapshot(self)->dict[str,Any]:
         return {"status":self.status,"coupon_memory":self.coupon_memory.to_dict() if self.coupon_memory else None,
@@ -36,6 +38,8 @@ class LifecycleState:
           "processed_event_hashes":dict(sorted(self.processed_event_hashes.items())),
           "producer_sequences":{"|".join(k):v for k,v in sorted(self.producer_sequences.items())},
           "transition_trace":self.transition_trace,"superseded_record_ids":sorted(self.superseded_record_ids),
+          "superseded_record_hashes":[r.record_hash for r in self.superseded_records],
+          "superseded_memory_hashes":[r.record_hash for r in self.superseded_memory_balances],
           "provenance_graph_hash":self.provenance_graph.content_hash,"provenance_graph":self.provenance_graph.to_dict()}
 @dataclass(frozen=True)
 class RuntimeResult:
@@ -48,13 +52,15 @@ class RuntimeResult:
     cca_id:str
     cca_hash:str
 class FIR12Runtime:
-    def __init__(self,*,cca:CompiledContractArtifact,profile:ExecutionProfile,calendar:CalendarSnapshot,currency_registry:CurrencyRegistrySnapshot):
+    def __init__(self,*,cca:CompiledContractArtifact,profile:ExecutionProfile,calendar:CalendarSnapshot,
+                 currency_registry:CurrencyRegistrySnapshot,revocation:ProfileRevocation|None=None):
         cca.verify();profile.verify(calendar,currency_registry)
         if cca.calendar_id!=calendar.calendar_id or cca.calendar_version!=calendar.version:raise FIR12Error("CALENDAR_VERSION_MISMATCH","RUNTIME","CCA calendar differs from profile calendar")
         if cca.currency not in profile.settlement_precision:raise FIR12Error("UNSUPPORTED_CURRENCY","RUNTIME","profile has no settlement precision for CCA currency")
         if cca.rule_sections["coupon_eligibility"].get("settlement_precision")!=profile.settlement_precision[cca.currency]:
             raise FIR12Error("INVALID_PROFILE","RUNTIME","PSL/1.1 settlement precision differs from pinned currency registry/profile")
-        self.cca,self.profile,self.calendar,self.currency_registry=cca,profile,calendar,currency_registry
+        if revocation:revocation.verify(profile)
+        self.cca,self.profile,self.calendar,self.currency_registry,self.revocation=cca,profile,calendar,currency_registry,revocation
     def calculate_accrual(self,start:str,end:str,convention:str|None=None)->RationalAmount:
         start_date,end_date=date.fromisoformat(start),date.fromisoformat(end)
         if start_date>=end_date:raise FIR12Error("INVALID_ACCRUAL_PERIOD","RUNTIME","accrual interval must be positive and [start,end)")
@@ -92,12 +98,45 @@ class FIR12Runtime:
         state_hash=domain_hash("FK-RUNTIME-STATE/1.2",working.snapshot())
         return RuntimeResult(working,tuple(e.event_id for e in ordered),state_hash,SET_12,
           self.profile.profile_id,self.profile.profile_hash,self.cca.cca_id,self.cca.content_hash)
-    def replay(self,events:Iterable[EventEnvelope])->RuntimeResult:
-        """Rebuild a complete logical history from genesis without mutating prior state."""
+    def assert_segment_profile(self,start:str,end:str)->None:
+        self.profile.assert_effective_range(start,end,self.revocation)
+    def replay(self,events:Iterable[EventEnvelope],previous_result:RuntimeResult|None=None)->RuntimeResult:
+        """Rebuild a complete logical history; prior immutable outputs are retained as superseded evidence."""
         values=list(events)
         if len(values)>self.profile.resource_limits.get("replay_suffix",100000):
             raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","RUNTIME","replay suffix exceeds profile limit")
-        return self.reduce(values,LifecycleState())
+        result=self.reduce(values,LifecycleState())
+        if previous_result is None:return result
+        state=result.state
+        new_hashes={record.record_hash for record in state.records}
+        for old in previous_result.state.records:
+            if old.record_hash in new_hashes:continue
+            state.superseded_record_ids.add(old.record_id);state.superseded_records.append(old)
+            old_node="obligation:"+old.record_id
+            if old_node not in state.provenance_graph.nodes:
+                state.provenance_graph.add_node(old_node,"OBLIGATION",{"record_hash":old.record_hash,"record_type":old.record_type,"superseded":True})
+            candidates=[new for new in state.records if new.record_type==old.record_type
+                and new.fields.get("reason")==old.fields.get("reason")
+                and new.fields.get("coupon_period_id")==old.fields.get("coupon_period_id")
+                and new.fields.get("lifecycle_cause")==old.fields.get("lifecycle_cause")]
+            for new in candidates:
+                state.provenance_graph.add_edge("SUPERSEDES","obligation:"+new.record_id,old_node)
+            state.transition_trace.append({"transition":"OUTPUT_SUPERSEDED","original_record_id":old.record_id,
+                "replacement_record_ids":[item.record_id for item in candidates]})
+        new_memory_hashes={record.record_hash for record in state.memory_balances}
+        for old in previous_result.state.memory_balances:
+            if old.record_hash not in new_memory_hashes:
+                state.superseded_memory_balances.append(old)
+                state.superseded_record_ids.add(old.balance_id)
+                old_node="memory-balance:"+old.balance_id
+                if old_node not in state.provenance_graph.nodes:
+                    state.provenance_graph.add_node(old_node,"COUPON_MEMORY_BALANCE",{"record_hash":old.record_hash,"superseded":True})
+                for new in state.memory_balances:
+                    if new.currency==old.currency:
+                        state.provenance_graph.add_edge("SUPERSEDES","memory-balance:"+new.balance_id,old_node)
+        state_hash=domain_hash("FK-RUNTIME-STATE/1.2",state.snapshot())
+        return RuntimeResult(state,result.ordered_event_ids,state_hash,result.set_versions,result.profile_id,
+            result.profile_hash,result.cca_id,result.cca_hash)
     def _seed_provenance(self,state:LifecycleState)->None:
         graph=state.provenance_graph
         source="contract:"+self.cca.source_contract_id;cca="cca:"+self.cca.cca_id
@@ -159,7 +198,7 @@ class FIR12Runtime:
         if event.profile_id!=self.profile.profile_id or event.profile_hash!=self.profile.profile_hash:
             raise FIR12Error("PROFILE_HASH_MISMATCH","RUNTIME","event profile differs from invocation")
         if event.set_versions!=SET_12:raise FIR12Error("UNSUPPORTED_VERSION_TUPLE","RUNTIME","event SET differs from runtime SET")
-        self.profile.assert_effective(event.event_time)
+        self.profile.assert_effective(event.event_time,self.revocation)
     def _source_refs(self,state:LifecycleState,ids:Iterable[str],current:EventEnvelope|None=None)->tuple[dict[str,str],...]:
         refs=[]
         for event_id in ids:
@@ -258,7 +297,7 @@ class FIR12Runtime:
                     *,reason:str="",coupon_period_id:str|None=None,lifecycle_cause:str="",
                     source_principal_ref:dict[str,str]|None=None,source_balance_ref:dict[str,str]|None=None)->FIR12Record:
         if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","obligation currency differs from CCA")
-        record_id=hashlib.sha256((event.event_id+"|"+record_type+"|"+reason+"|"+lifecycle_cause).encode()).hexdigest()[:32]
+        record_id=hashlib.sha256((event.event_hash+"|"+record_type+"|"+reason+"|"+lifecycle_cause).encode()).hexdigest()[:32]
         return create_obligation(record_type=record_type,record_id=record_id,contract_id=self.cca.source_contract_id,
           contract_hash=self.cca.compiled_contract_hash,cca_id=self.cca.cca_id,cca_hash=self.cca.content_hash,
           profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,created_at=event.event_time,
