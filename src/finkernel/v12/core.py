@@ -668,8 +668,10 @@ def validate_obligation_record(record: Mapping[str, Any], *, event: Mapping[str,
         fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "obligation_amount_currency_invalid")
     settlement = record["settlement_amount"]
     precision = record["settlement_precision"]
+    if not isinstance(precision, int) or isinstance(precision, bool) or not 0 <= precision <= 9:
+        fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "settlement_precision_invalid")
     if not isinstance(settlement, str) or not re.fullmatch(
-        rf"(?:0|[1-9][0-9]*)" + (rf"\\.[0-9]{{{precision}}}" if precision else ""), settlement
+        rf"(?:0|[1-9][0-9]*)" + (rf"\.[0-9]{{{precision}}}" if precision else ""), settlement
     ):
         fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "settlement_decimal_format_invalid")
     projected = Fraction(RationalAmount.from_decimal(settlement, exact.currency).fraction)
