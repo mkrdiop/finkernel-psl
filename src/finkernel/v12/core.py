@@ -392,6 +392,10 @@ def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_has
             fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_principal_trigger")
         RationalAmount.from_mapping(payload["exact_principal_amount"])
     if event["event_type"] == "CONTRACT_OBSERVATION":
+        for field in ("observation_id", "underlying_or_instrument", "source", "quality"):
+            if not isinstance(payload.get(field), str) or not payload[field]:
+                fail("INVALID_EVENT_SCHEMA", "EVENT", "observation_identity_field_invalid", field)
+        _utc_timestamp(payload["observed_at"], "payload.observed_at")
         kind = payload.get("value_kind")
         if kind not in {"PRICE", "LEVEL", "RATIO", "MONETARY"}:
             fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_observation_value_kind")
@@ -521,6 +525,10 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
         fail("INVALID_PROFILE", "PROFILE", "profile_fields_missing")
     if tuple(profile["SET"]) != SET:
         fail("UNSUPPORTED_VERSION_TUPLE", "PROFILE", "profile_set_mismatch")
+    if profile["profile_schema_version"] != "1.2":
+        fail("INVALID_PROFILE", "PROFILE", "unsupported_profile_schema_version")
+    if not profile["day_count_conventions"] or not set(profile["day_count_conventions"]) <= {"ACT/360", "ACT/365F"}:
+        fail("INVALID_PROFILE", "PROFILE", "unsupported_profile_day_count_policy")
     actual = profile_hash(profile)
     if actual != profile["profile_hash"]:
         fail("PROFILE_HASH_MISMATCH", "PROFILE", "profile_hash_invalid")
@@ -639,8 +647,11 @@ class CompiledContractArtifact:
                     "exact_rate", "day_count_convention", "contractual_dates", "normalized_rules"}
         if required - set(self.value):
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_fields_missing")
-        if self.value["source_language_version"] != "PSL/1.1":
-            fail("UNSUPPORTED_VERSION_TUPLE", "RUNTIME", "unsupported_source_language")
+        if self.value["source_language_version"] != "PSL/1.1" or self.value["cca_schema_version"] != "1.2":
+            fail("UNSUPPORTED_VERSION_TUPLE", "RUNTIME", "unsupported_source_language_or_cca_schema")
+        for hash_field in ("source_contract_hash", "compiled_contract_hash"):
+            if not re.fullmatch(r"[0-9a-f]{64}", str(self.value[hash_field])):
+                fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "invalid_cca_content_hash", hash_field)
         if not verify_cca(self.value):
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_hash_verification_failed")
         if self.value["calendar_id"] != profile["calendar_id"] or self.value["calendar_version"] != profile["calendar_version"]:
@@ -684,7 +695,7 @@ def validate_obligation_record(record: Mapping[str, Any], *, event: Mapping[str,
         fail("PROFILE_HASH_MISMATCH", "RUNTIME", "obligation_profile_binding_mismatch")
     exact = RationalAmount.from_mapping(record["exact_amount"])
     difference = RationalAmount.from_mapping(record["rounding_difference"])
-    if exact.fraction <= 0 or exact.currency != record["currency"] or difference.currency != exact.currency:
+    if exact.fraction <= 0 or exact.currency != record["currency"] or exact.currency != cca["currency"] or difference.currency != exact.currency:
         fail("INVALID_OBLIGATION_AMOUNT", "RUNTIME", "obligation_amount_currency_invalid")
     settlement = record["settlement_amount"]
     precision = record["settlement_precision"]
@@ -887,6 +898,11 @@ class FIR12Runtime:
         for event in events:
             if event.get("contract_id") != self._contract_id(cca.value) or event.get("contract_content_hash") != cca.value["source_contract_hash"]:
                 fail("CONTRACT_HASH_MISMATCH", "EVENT", "event_contract_binding_mismatch")
+            for feature_field in ("rule_feature_id", "trigger_feature_id", "redemption_feature_id", "lifecycle_feature_id"):
+                feature_id = event.get("payload", {}).get(feature_field)
+                if feature_id is not None and feature_id not in cca.value["stable_feature_ids"]:
+                    fail("UNSUPPORTED_CONTRACT_FEATURE", "RUNTIME", "event_references_unknown_cca_feature",
+                         feature_id=feature_id)
         effective_from = _utc_timestamp(profile["effective_from"], "effective_from")
         effective_until = _utc_timestamp(profile["effective_until"], "effective_until")
         if effective_until <= effective_from:
