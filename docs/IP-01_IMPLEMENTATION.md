@@ -1,32 +1,28 @@
 # IP-01 — PSL 1.1 Schema & Compiler Path
 
-**Status:** Implementation in progress — initial isolated path committed to transition branch  
+**Status:** Implementation increment 2 — typed AST and Phoenix source fixture added  
 **Branch:** `psl-1.1/ip-00-baseline-freeze`  
-**Baseline:** `4137f31f13655d89a722c2213227daae44f2a42b`
+**Frozen baseline:** `4137f31f13655d89a722c2213227daae44f2a42b`
 
-## Implemented in this increment
+## Implemented
 
-- New machine-readable schema at `schemas/psl/v1_1/psl.schema.json`, with a distinct schema URI and `psl_version: "1.1"`.
-- PSL 1.1 coupon settlement terms now require explicit `settlement_currency`, `settlement_precision` and `rounding_mode`; the PSL 1.1 rounding vocabulary is `half_even`, `half_up`, `toward_zero`.
-- PSL 1.1 maturity-redemption terms require the typed `coupon_memory_disposition.action` with the closed initial vocabulary `pay_all` / `forfeit`.
-- New package entry point `finkernel.psl.v1_1.PSL11Compiler`, isolated from the PSL 1.0 compiler modules. It uses the existing strict YAML loader, requires the exact PSL 1.1 version, validates against the new schema and returns stable initial PSL 1.1 diagnostics.
-- FIR generation is deliberately not performed by this IP-01 source-validation layer; it is assigned to IP-02/IP-03.
-- `jsonschema` is declared as a runtime dependency because the new compiler validates the published JSON Schema directly.
+- Isolated PSL 1.1 JSON Schema with version-specific schema URI and mandatory coupon settlement currency, precision and rounding mode.
+- Typed maturity coupon-memory disposition in the existing maturity-redemption payload.
+- Version-isolated strict compiler entry point with explicit PSL 1.1 version guard and stable diagnostics.
+- Immutable PSL 1.1 AST with explicit types for coupon settlement terms, maturity redemption and coupon-memory disposition; retained source sections are recursively frozen.
+- Positive Phoenix PSL 1.1 source fixture derived from the frozen Phoenix product terms, with only the new 1.1 contractual terms added.
+- Positive, negative, immutability and fail-closed compiler tests.
 
 ## Compatibility protections
 
-- No existing PSL 1.0 source file, schema, AST builder, compiler module, FIR schema, runtime module, fixture or conformance vector was edited.
-- The PSL 1.0 compiler retains its existing version guard and implementation.
-- The PSL 1.1 compiler rejects PSL 1.0 documents explicitly; there is no fallback, reinterpretation or cross-version compilation.
-- The PSL 1.1 schema is separately located under `schemas/psl/v1_1/`; it does not overwrite `schemas/psl/v1/`.
+- No PSL 1.0 schema, parser, AST, compiler, runtime, fixture, golden file or conformance vector is modified.
+- The PSL 1.1 compiler rejects PSL 1.0 documents; no fallback or implicit conversion exists.
+- No FIR generation, runtime behavior, migration, merge or deployment is introduced in IP-01.
 
-## Remaining IP-01 work / review points
+## Verification still required
 
-- Expand the PSL 1.1 compiler from schema-validated source intake to a fully typed PSL 1.1 AST, preserving the approved field semantics and stable diagnostic mapping.
-- Add comprehensive positive/negative compiler vectors, including a Phoenix PSL 1.1 source fixture.
-- Run focused PSL 1.1 tests and the frozen PSL 1.0 compiler regression suite in the repository CI environment.
-- Review whether the schema's exact field names and nesting match the complete approved normative text before marking IP-01 complete.
+- Execute the focused PSL 1.1 compiler tests and frozen PSL 1.0 regression suite in the repository environment.
+- Review CI evidence and confirm the 1.0 conformance corpus and golden outputs remain unchanged.
+- Resolve any failures before IP-01 acceptance.
 
-## Current status
-
-This is a first implementation increment, not IP-01 acceptance. No runtime behavior, FIR 1.1 generation, migration, merge or deployment has been introduced. IP-01 remains open pending typed AST, conformance tests and regression evidence.
+IP-01 remains open until test and regression evidence is available. IP-02 is not started.

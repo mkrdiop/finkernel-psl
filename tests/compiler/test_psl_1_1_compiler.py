@@ -1,8 +1,36 @@
+from pathlib import Path
+
+import pytest
+
 from finkernel.psl.v1_1 import PSL11Compiler
+from finkernel.psl.v1_1.ast import PSL11DocumentAST
+
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "psl_1_1_phoenix.yaml"
+
+
+def _source() -> str:
+    return FIXTURE.read_text(encoding="utf-8")
+
+
+def test_phoenix_psl_11_compiles_to_typed_immutable_ast():
+    result = PSL11Compiler().compile(_source())
+    assert result.success, result.diagnostics
+    assert isinstance(result.document, PSL11DocumentAST)
+    assert result.document.psl_version == "1.1"
+    assert result.document.execution.coupon.settlement_currency == "EUR"
+    assert result.document.execution.coupon.settlement_precision == 2
+    assert result.document.execution.coupon.rounding_mode == "half_even"
+    assert result.document.execution.maturity_redemption.coupon_memory_disposition.action == "pay_all"
+    assert result.document.execution.same_date_priority == (
+        "coupon", "autocall", "capital_redemption"
+    )
+    with pytest.raises(TypeError):
+        result.document.product["name"] = "mutated"
 
 
 def test_psl_11_compiler_rejects_psl_10_without_fallback():
-    result = PSL11Compiler().compile("psl_version: '1.0'\n")
+    result = PSL11Compiler().compile('psl_version: "1.0"\\n')
     assert not result.success
     assert result.document is None
     assert result.diagnostics[0].code == "PSL11-E-VERSION-001"
@@ -16,7 +44,40 @@ def test_psl_11_compiler_rejects_malformed_yaml():
 
 
 def test_psl_11_compiler_fails_closed_on_missing_contract_terms():
-    result = PSL11Compiler().compile("psl_version: '1.1'\n")
+    result = PSL11Compiler().compile('psl_version: "1.1"\\n')
     assert not result.success
     assert result.document is None
     assert result.diagnostics
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected_code"),
+    [
+        ("settlement_precision", "9", "PSL11-E-PRECISION-001"),
+        ("rounding_mode", "down", "PSL11-E-ROUNDING-001"),
+        ("settlement_currency", "XXX", "PSL11-E-CURRENCY-001"),
+    ],
+)
+def test_psl_11_rejects_invalid_coupon_settlement_terms(field, value, expected_code):
+    source = _source().replace(
+        f"    {field}: " + {
+            "settlement_precision": "2",
+            "rounding_mode": '"half_even"',
+            "settlement_currency": '"EUR"',
+        }[field],
+        f"    {field}: {value}",
+    )
+    result = PSL11Compiler().compile(source)
+    assert not result.success
+    assert result.document is None
+    assert expected_code in {item.code for item in result.diagnostics}
+
+
+def test_psl_11_requires_explicit_maturity_memory_disposition():
+    source = _source().replace(
+        '    coupon_memory_disposition:\\n      action: "pay_all"\\n', ""
+    )
+    result = PSL11Compiler().compile(source)
+    assert not result.success
+    assert result.document is None
+    assert "PSL11-E-MATURITY-001" in {item.code for item in result.diagnostics}

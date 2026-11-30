@@ -1,7 +1,7 @@
-"""Version-isolated PSL 1.1 source validation entry point.
+"""Version-isolated PSL 1.1 source compiler.
 
-IP-01 deliberately stops at a validated PSL 1.1 source document. FIR emission
-and runtime execution belong to later implementation packages (IP-02/IP-03).
+IP-01 performs strict parsing, schema validation and typed immutable AST
+construction only. FIR emission and runtime execution belong to IP-02/IP-03.
 The PSL 1.0 compiler remains untouched.
 """
 from __future__ import annotations
@@ -9,21 +9,19 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Optional, Tuple
+from typing import Any, Optional, Tuple
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from finkernel.core.errors import PSLSyntaxError
 from finkernel.psl.parser.yaml_parser import parse_yaml_strict
+from .ast import PSL11DocumentAST, build_ast
 
 PSL11_COMPILER_VERSION = "1.1.0"
 PSL11_SCHEMA_VERSION = "1.1"
 _SCHEMA_PATH = (
     Path(__file__).resolve().parents[4]
-    / "schemas"
-    / "psl"
-    / "v1_1"
-    / "psl.schema.json"
+    / "schemas" / "psl" / "v1_1" / "psl.schema.json"
 )
 
 
@@ -37,12 +35,12 @@ class PSL11Diagnostic:
 @dataclass(frozen=True)
 class PSL11CompilationResult:
     success: bool
-    document: Optional[Mapping[str, Any]]
+    document: Optional[PSL11DocumentAST]
     diagnostics: Tuple[PSL11Diagnostic, ...]
 
 
 class PSL11Compiler:
-    """Strict parser + PSL 1.1 JSON Schema validator; no FIR/runtime side effects."""
+    """Strict YAML parser + PSL 1.1 schema validator + typed AST builder."""
 
     COMPILER_VERSION = PSL11_COMPILER_VERSION
 
@@ -69,7 +67,7 @@ class PSL11Compiler:
             )
 
         document = parsed.data
-        if document.get("psl_version") != PSL11_SCHEMA_VERSION:
+        if not isinstance(document, dict) or document.get("psl_version") != PSL11_SCHEMA_VERSION:
             return PSL11CompilationResult(
                 False, None,
                 (PSL11Diagnostic(
@@ -82,7 +80,9 @@ class PSL11Compiler:
 
         errors = sorted(
             self._validator.iter_errors(document),
-            key=lambda error: (tuple(str(part) for part in error.absolute_path), error.message),
+            key=lambda error: (
+                tuple(str(part) for part in error.absolute_path), error.message
+            ),
         )
         if errors:
             diagnostics = tuple(
@@ -95,15 +95,14 @@ class PSL11Compiler:
             )
             return PSL11CompilationResult(False, None, diagnostics)
 
-        # Return a detached source mapping. FIR construction is intentionally
-        # deferred to IP-02/IP-03; no PSL 1.0 model is reused or mutated.
-        return PSL11CompilationResult(True, dict(document), ())
+        # Schema-valid input is now materialized as a recursively immutable,
+        # version-specific AST. It is not normalized to PSL 1.0 or emitted as FIR.
+        return PSL11CompilationResult(True, build_ast(document), ())
 
     @staticmethod
     def _diagnostic_code(error: Any) -> str:
         path = tuple(str(part) for part in error.absolute_path)
-        joined = ".".join(path)
-        if "coupon_memory_disposition" in path:
+        if "coupon_memory_disposition" in path or "maturity_redemption" in path:
             return "PSL11-E-MATURITY-001"
         if "settlement_precision" in path:
             return "PSL11-E-PRECISION-001"
