@@ -12,7 +12,7 @@ from finkernel.fir.v1_1.models import (
     FIR11CouponMemoryBalance, FIR11PaymentObligation,
     FIR11MaturityDispositionEvidence, FIR11RecordProvenance,
 )
-from finkernel.runtime.v1_1.calendar import settlement_due_date
+from finkernel.runtime.v1_1.calendar import build_observation_plan, settlement_due_date
 from finkernel.runtime.scheduler import CalendarBundle
 from .events import EVENT_SCHEMA_VERSION, EventStream, RuntimeEvent
 from .rounding import decimal_text, exact_decimal, round_for_payment_obligation
@@ -165,6 +165,8 @@ def reduce_lifecycle(*, contract, contract_hash: str, events: EventStream,
         raise LifecycleError("FK-RUNTIME-E-CALENDAR-004", "Calendar bundle hash does not match the contract-bound hash")
     calendar_bundle.resolve(contract.execution_terms.settlement_calendar)
     calendar_bundle.resolve(contract.observation_schedule.calendar)
+    observation_plan = build_observation_plan(contract, calendar_bundle, expected_hash=expected_calendar_bundle_hash)
+    slots_by_index = {slot.index: slot for slot in observation_plan}
     state = state or RuntimeState()
     if state.status != "ACTIVE" and events.events:
         # A pure replay of already-processed events is allowed below; new events are not.
@@ -214,13 +216,18 @@ def reduce_lifecycle(*, contract, contract_hash: str, events: EventStream,
             raise LifecycleError("FK-RUNTIME-E-TERMINAL-001", "New event received after terminal lifecycle state")
         event_date = date.fromisoformat(event.effective_date)
         payload = json.loads(event.payload_json)
+        if payload.get("calendar_bundle_hash") != expected_calendar_bundle_hash:
+            raise LifecycleError("FK-RUNTIME-E-CALENDAR-006", "Event calendar bundle hash is missing or mismatched")
 
         if event.event_kind == "INITIAL_FIXING":
-            if event.source_reference not in initial_fixings:
-                raise LifecycleError("FK-RUNTIME-E-FIXING-001", "Initial fixing source is missing")
+            if event.source_reference not in initial_fixings or event.effective_date != contract.execution_terms.performance.initial_fixing_date:
+                raise LifecycleError("FK-RUNTIME-E-FIXING-001", "Initial fixing source or contractual fixing date is missing/mismatched")
             if payload.get("fixings") is not None and not isinstance(payload["fixings"], dict):
                 raise LifecycleError("FK-RUNTIME-E-FIXING-007", "Initial fixing snapshot must be an object")
         elif event.event_kind == "OBSERVATION_FIXING":
+            slot = slots_by_index.get(int(payload.get("observation_index", -1)))
+            if slot is None or slot.effective_date != event.effective_date or slot.accrual_start_date != payload.get("accrual_start_date"):
+                raise LifecycleError("FK-RUNTIME-E-SCHEDULE-001", "Observation event does not match the contract-derived schedule")
             values = _performance_values(payload, expected_underlyings)
             worst = min(values)
             observation_index = int(payload.get("observation_index", event.sequence))
@@ -299,6 +306,8 @@ def reduce_lifecycle(*, contract, contract_hash: str, events: EventStream,
                     amount=principal, event=event, contract=contract, contract_hash=contract_hash,
                     action_key="autocall-principal", calendar_bundle=calendar_bundle))
         elif event.event_kind == "MATURITY_REDEMPTION":
+            if event.effective_date != contract.terms.maturity_date:
+                raise LifecycleError("FK-RUNTIME-E-SCHEDULE-002", "Maturity event date does not match the contractual maturity")
             if status != "ACTIVE":
                 raise LifecycleError("FK-RUNTIME-E-TERMINAL-001", "Maturity event after terminal autocall")
             values = _performance_values(payload, expected_underlyings)
