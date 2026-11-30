@@ -296,7 +296,7 @@ EVENT_TRANSPORT_FIELDS = frozenset({"event_hash", "transport_headers", "broker_o
 
 def event_hash(event: Mapping[str, Any]) -> str:
     payload = {key: value for key, value in event.items() if key not in EVENT_TRANSPORT_FIELDS}
-    return hashlib.sha256(b"FK-EVENT/1.2\\x00" + canonical_bytes(payload)).hexdigest()
+    return hashlib.sha256(b"FK-EVENT/1.2\x00" + canonical_bytes(payload)).hexdigest()
 
 
 def profile_hash(profile: Mapping[str, Any]) -> str:
@@ -326,7 +326,7 @@ PAYLOAD_REQUIRED = {
 
 
 def _utc_timestamp(value: Any, field: str) -> datetime:
-    if not isinstance(value, str) or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value):
         fail("INVALID_EVENT_SCHEMA", "EVENT", "timestamp_must_be_utc_seconds", field)
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
