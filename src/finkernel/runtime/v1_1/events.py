@@ -72,7 +72,8 @@ def build_event(*, event_kind: str, contract_hash: str, effective_date: str,
         "source_reference": source_reference, "payload": _canonical(dict(payload)),
         "sequence": sequence,
     }
-    event_id = hashlib.sha256(canonical_event_json(identity).encode("utf-8")).hexdigest()
+    event_id_payload = b"FINKERNEL\\x00" + EVENT_SCHEMA_VERSION.encode() + b"\\x00IDENTITY\\x00" + canonical_event_json(identity).encode("utf-8")
+    event_id = hashlib.sha256(event_id_payload).hexdigest()
     return RuntimeEvent(event_id, EVENT_SCHEMA_VERSION, event_kind, contract_hash,
                         effective_date, source_reference, canonical_event_json(payload), sequence)
 
