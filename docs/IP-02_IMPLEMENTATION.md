@@ -1,49 +1,55 @@
-# IP-02 — FIR 1.1 Data Model, Lifecycle Evidence & Canonicalization
+# IP-02 — FIR 1.1 Data Model, Document Envelope & Canonicalization
 
-**Status:** Initial implementation increment verified; IP-02 remains in progress  
+**Status:** Implementation extended; final verification pending — IP-02 remains IN PROGRESS  
 **Branch:** `psl-1.1/ip-00-baseline-freeze`  
-**IP-01 verified baseline:** `72487a378f44b1b8f3b1119855a81299926b55b4`  
-**Current verified IP-02 code commit:** `668469d74af5e902550377a069349027568cd8d1`
+**Frozen base:** `4137f31f13655d89a722c2213227daae44f2a42b`  
+**Previous verified IP-02 code commit:** `668469d74af5e902550377a069349027568cd8d1`
 
-## Implemented in this increment
+## Completed implementation scope
 
-- Separate FIR 1.1 contract schema under `schemas/fir/v1_1/`, with a distinct schema ID and `fir_version: "1.1"`.
-- Separate lifecycle-record schema for coupon-memory balance, payment obligation, settlement evidence and maturity-disposition evidence.
-- Version-isolated immutable Pydantic models under `src/finkernel/fir/v1_1/`.
-- FIR 1.1 coupon settlement fields: explicit settlement currency, precision and rounding mode (`half_even`, `half_up`, `toward_zero`).
-- Typed `maturity_redemption.coupon_memory_disposition.action` (`pay_all` or `forfeit`).
-- Lifecycle evidence with stable typed record IDs, identity-to-provenance binding, source-event hash, contract hash and independent PSL/FIR/runtime/event/canonicalization/conformance version identifiers.
-- Payment obligations retain exact amount, settlement amount, currency, precision, rounding mode, rounding difference, creation timestamp and due date. Settlement date is recorded separately in settlement evidence.
-- FIR-C14N/1.1 canonicalizer: finite exact decimal strings, no exponent notation, explicit null distinct from omission, compact UTF-8 JSON, sorted object keys, stable ordering for unordered identifier sets, and rejection of floating-point values.
-- SHA-256 hash domains are versioned and distinct for the FIR 1.1 contract and each of the four lifecycle record kinds.
-- Phoenix FIR 1.1 fixture and positive/negative tests, including schema/model validation, immutable records, provenance identity binding, decimal canonicalization, null/omission distinction and hash-domain separation.
-- CI validates FIR 1.1 schemas and runs the dedicated suite alongside existing PSL 1.0/FIR 1.0 regression and runtime suites.
+### FIR 1.1 contract and lifecycle records
+- Separate FIR 1.1 contract schema under `schemas/fir/v1_1/`, with its own schema ID and `fir_version: "1.1"`.
+- Separate typed lifecycle-record schema for coupon-memory balance, payment obligation, settlement evidence and maturity-disposition evidence.
+- Immutable, version-isolated Pydantic models under `src/finkernel/fir/v1_1/`.
+- Exact amount, settlement amount, explicit settlement currency/precision/rounding mode, rounding difference and obligation timing are represented independently.
+- Lifecycle records bind their typed record identity and contract hash to provenance, with independent source-event hash and version-profile identifiers.
 
-## Verification — PASS for this increment
+### FIR 1.1 document envelope and hash boundaries
+- New schema: `schemas/fir/v1_1/fir-document.schema.json`; embeds the complete FIR 1.1 contract schema, rather than validating only a version marker.
+- New immutable model: `FIR11DocumentEnvelope`.
+- The envelope carries document identity/type/version, creation timestamp, PSL/FIR/runtime/event/canonicalization/conformance identifiers, the typed FIR 1.1 contract, configuration, and source-document provenance.
+- Contract and configuration are separate hash subjects:
+  - contract hash domain: `FINKERNEL\0FIR/1.1\0CONTRACT\0`;
+  - configuration hash domain: `FINKERNEL\0FIR/1.1\0CONFIGURATION\0`.
+- Envelope validation recomputes both hashes and fails closed on mismatch. Configuration changes do not alter the contract hash; configuration hash is never substituted for contract hash.
+- Lifecycle records retain their own four independent type-specific hash domains.
 
-GitHub Actions run [#247](https://github.com/mkrdiop/finkernel-psl/actions/runs/46431663244) passed on Python 3.10, 3.11 and 3.12. Each matrix job passed:
-- FIR 1.1 and PSL 1.1 schema JSON validation;
-- Python source compilation;
-- existing compiler/schema/golden/property tests;
-- dedicated FIR 1.1 data model and canonicalization tests;
-- frozen PSL 1.0 runtime conformance vectors;
-- existing production scheduler and lifecycle/trace/ledger tests.
+### Canonicalization and immutable golden vectors
+- `FIR-C14N/1.1`: recursively sorted object keys, compact UTF-8 JSON, exact decimal strings, explicit null distinct from omission, deterministic ordering only for designated unordered identifier collections, and rejection of binary floating-point values.
+- Added `tests/fixtures/fir_1_1_canonical_vectors.json` with canonical JSON and SHA-256 golden values for:
+  1. Phoenix FIR 1.1 contract;
+  2. configuration object;
+  3. coupon-memory balance;
+  4. payment obligation;
+  5. settlement evidence;
+  6. maturity-disposition evidence.
+- Golden cases also pin decimal normalization, negative zero, null/omission distinction and unordered source-event identifier ordering.
 
-The branch is 34 commits ahead and 0 behind the frozen baseline. The comparison shows only versioned PSL 1.1/FIR 1.1 additions, test/fixture additions, CI changes and documentation/dependency updates; no FIR 1.0 schema, model, canonicalizer, hashing, golden fixture or test artifact was modified.
+### Tests added
+- Envelope schema validation and typed-model validation.
+- Embedded contract validation against the full FIR 1.1 schema.
+- Independent contract/configuration hash-boundary checks and tamper rejection.
+- Cross-version metadata and missing-provenance rejection.
+- Golden canonical JSON and hash equality for the contract and all four lifecycle record domains.
+- Negative lifecycle provenance tests for missing provenance, malformed source hash and contract-hash mismatch.
+- Existing FIR 1.1 and frozen PSL 1.0/FIR 1.0 regression suites remain in the CI matrix.
 
-## Remaining IP-02 work
+## Final verification gate — pending
+The latest implementation increment has been committed to the isolated transition branch. The complete GitHub Actions matrix must pass on Python 3.10, 3.11 and 3.12 before IP-02 can be marked complete. Any failures must be resolved and the final commit re-verified.
 
-- Reconcile every FIR 1.1 field and lifecycle structure against the complete approved normative specification and accepted WP-05 decisions.
-- Complete the FIR 1.1 document/provenance envelope and validate its contract/configuration hash boundaries.
-- Add immutable golden canonical JSON and SHA-256 vectors for the contract and each lifecycle record domain.
-- Expand negative tests for schema/model parity, missing/invalid provenance, and all canonicalization edge cases.
-- Perform final review and run the full verification gate against the final IP-02 commit.
-
-IP-02 remains open until these items and the final gate are complete. IP-03 runtime work must not start before IP-02 acceptance.
-
-## Compatibility and governance boundary
-
-- FIR 1.0 and PSL 1.0 artifacts remain frozen and unchanged.
-- No runtime transitions, settlement execution, maturity processing, migration or implicit conversion are implemented here.
-- No PR, merge or deployment.
+## Compatibility and governance boundaries
+- PSL 1.0 and FIR 1.0 schemas, models, canonicalization, hashing and golden/conformance artifacts remain frozen and unchanged.
+- No runtime transitions, settlement execution, maturity processing, migration or implicit conversion are implemented in IP-02.
+- IP-03 runtime work has not started and remains blocked on IP-02 acceptance.
+- No pull request, merge or deployment is authorized or implied.
 - M2 remains open under PO-DEC-FK-M2-001. M3 remains inactive.
