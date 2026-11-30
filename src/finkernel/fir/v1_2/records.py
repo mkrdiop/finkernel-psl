@@ -46,6 +46,7 @@ def create_obligation(*,record_type:str,record_id:str,contract_id:str,contract_h
                       coupon_period_id:str|None=None,original_obligation_ref:dict[str,str]|None=None,
                       provenance_root:str="")->FIR12Record:
     if record_type not in {"PaymentObligation","RefundObligation","PrincipalPaymentObligation"}:raise ValueError("Unsupported obligation record type")
+    if not source_event_refs:raise ValueError("Every financial obligation requires at least one source event reference")
     if record_type in {"PaymentObligation","RefundObligation"} and not reason:raise ValueError("Payment and refund obligations require a reason")
     if record_type=="RefundObligation" and not original_obligation_ref:raise ValueError("RefundObligation requires original_obligation_ref")
     if record_type=="PrincipalPaymentObligation" and not source_principal_ref:raise ValueError("PrincipalPaymentObligation requires source_principal_ref")
