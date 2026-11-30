@@ -16,8 +16,7 @@ from finkernel.psl.v1_1 import (
     PSL11CompilationResult,
 )
 from .core import (
-    SET, CompiledContractArtifact, ExactRatio, RationalAmount,
-    canonical_bytes, domain_hash, fail,
+    SET, CompiledContractArtifact, ExactRatio, RationalAmount, domain_hash,
 )
 
 CCA_SCHEMA_VERSION = "1.2"
