@@ -21,6 +21,7 @@ class LifecycleState:
     coupon_memory:RationalAmount|None=None
     coupon_memory_record:CouponMemoryBalance|None=None
     accruals:dict[str,RationalAmount]=field(default_factory=dict)
+    completed_coupon_periods:set[str]=field(default_factory=set)
     records:list[FIR12Record]=field(default_factory=list)
     memory_balances:list[CouponMemoryBalance]=field(default_factory=list)
     processed_event_hashes:dict[str,str]=field(default_factory=dict)
@@ -35,6 +36,7 @@ class LifecycleState:
         return {"status":self.status,"coupon_memory":self.coupon_memory.to_dict() if self.coupon_memory else None,
           "coupon_memory_record_hash":self.coupon_memory_record.record_hash if self.coupon_memory_record else None,
           "accruals":{k:v.to_dict() for k,v in sorted(self.accruals.items())},
+          "completed_coupon_periods":sorted(self.completed_coupon_periods),
           "record_hashes":[r.record_hash for r in self.records],"memory_balance_hashes":[r.record_hash for r in self.memory_balances],
           "processed_event_hashes":dict(sorted(self.processed_event_hashes.items())),
           "producer_sequences":{"|".join(k):v for k,v in sorted(self.producer_sequences.items())},
@@ -287,6 +289,8 @@ class FIR12Runtime:
         if event.event_type=="CONTRACT_OBSERVATION":
             state.transition_trace.append({"event_id":event.event_id,"transition":"OBSERVATION_ACCEPTED"})
         elif event.event_type=="COUPON_EVALUATION_INPUT":
+            if p["coupon_period_id"] in state.accruals or p["coupon_period_id"] in state.completed_coupon_periods:
+                raise FIR12Error("DUPLICATE_COUPON_PERIOD","RUNTIME","coupon period already has an accrual input or result")
             self.assert_segment_profile(p["accrual_start"]+"T00:00:00Z",p["accrual_end"]+"T00:00:00Z")
             refs=self._source_refs(state,[p["observation_event_id"]],event)
             amount=self.calculate_accrual(p["accrual_start"],p["accrual_end"],p["day_count_convention"])
@@ -297,6 +301,8 @@ class FIR12Runtime:
             rules=self.cca.rule_sections["coupon_eligibility"];memory_enabled=rules.get("memory_enabled");memory_policy=rules.get("unpaid_coupon_policy")
             if not isinstance(memory_enabled,bool) or (memory_enabled and memory_policy!="accumulate") or (not memory_enabled and memory_policy not in {None,"forfeit"}):
                 raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","CCA coupon memory policy missing or unsupported")
+            if p["coupon_period_id"] in state.completed_coupon_periods:
+                raise FIR12Error("DUPLICATE_COUPON_RESULT","RUNTIME","coupon period already has a result")
             accrued=state.accruals.get(p["coupon_period_id"])
             if accrued is None:raise FIR12Error("PROVENANCE_INCOMPLETE","RUNTIME","coupon result has no preceding exact accrual input")
             refs=self._source_refs(state,p["source_observation_event_ids"],event)
@@ -315,6 +321,8 @@ class FIR12Runtime:
                 balance=self._new_memory_balance(state,event,pending,refs)
                 state.transition_trace.append({"event_id":event.event_id,"transition":"COUPON_MEMORY_ACCUMULATED","balance_hash":balance.record_hash})
             else:state.transition_trace.append({"event_id":event.event_id,"transition":"COUPON_NOT_ELIGIBLE"})
+            state.accruals.pop(p["coupon_period_id"],None)
+            state.completed_coupon_periods.add(p["coupon_period_id"])
         elif event.event_type=="AUTOCALL_EVALUATION_RESULT":
             for feature in (p["trigger_feature_id"],p["redemption_feature_id"]):
                 if feature not in self.cca.feature_ids:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","autocall result references unknown CCA feature")
@@ -326,6 +334,7 @@ class FIR12Runtime:
                 state.records.append(principal)
                 self._dispose_memory(state,event,refs,self.cca.rule_sections["autocall_priority"].get("unpaid_coupon_policy"))
                 state.status="TERMINATED_AUTOCALL";state.transition_trace.append({"event_id":event.event_id,"transition":"TERMINATED_AUTOCALL","record_id":principal.record_id})
+            else:state.transition_trace.append({"event_id":event.event_id,"transition":"AUTOCALL_NOT_TRIGGERED"})
         elif event.event_type=="PRINCIPAL_MATURITY_TRIGGER":
             if p["lifecycle_feature_id"] not in self.cca.feature_ids:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","maturity trigger references unknown CCA feature")
             refs=self._source_refs(state,p["source_observation_event_ids"],event);amount=self._parse_amount(p["exact_principal_amount"])
@@ -367,7 +376,11 @@ class FIR12Runtime:
             obligation=self._obligation("PaymentObligation",event,state.coupon_memory,self._rounding_mode("coupon_eligibility"),memory_refs,
               reason="COUPON_MEMORY_DISPOSITION",source_balance_ref={"balance_id":record.balance_id,"balance_hash":record.record_hash})
             state.records.append(obligation)
-        elif action not in {"forfeit","accumulate"}:raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","memory disposition must be pay_all, forfeit or accumulate")
+        elif action=="forfeit":
+            state.transition_trace.append({"event_id":event.event_id,"transition":"COUPON_MEMORY_FORFEITED",
+                "balance_id":state.coupon_memory_record.balance_id if state.coupon_memory_record else None,
+                "exact_amount":state.coupon_memory.to_dict()})
+        else:raise FIR12Error("INVALID_COMPILED_CONTRACT","RUNTIME","terminal memory disposition must be pay_all or forfeit")
         state.coupon_memory=None;state.coupon_memory_record=None
     def _rounding_mode(self,section:str)->str:
         value=self.cca.rule_sections.get(section,{});mode=value.get("rounding_mode") if isinstance(value,dict) else None
