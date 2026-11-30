@@ -1,0 +1,30 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://finkernel.dev/schemas/runtime/v1_2/cca.schema.json",
+  "title":"FK-CCA/1.2 Compiled Contract Artifact",
+  "type":"object","additionalProperties":false,
+  "required":["cca_id","schema_version","source_language_version","source_contract_id","source_contract_hash","compiler_name",
+    "compiler_version","compiler_build","compiled_contract_id","compiled_contract_hash","feature_ids","calendar_id","calendar_version",
+    "currency","notional_source","notional","annual_rate_source","annual_rate","day_count_convention","inception_date","maturity_date",
+    "rule_sections","set","content_hash"],
+  "properties":{
+    "cca_id":{"type":"string","minLength":1},"schema_version":{"const":"FK-CCA/1.2"},"source_language_version":{"const":"1.1"},
+    "source_contract_id":{"type":"string","minLength":1},"source_contract_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "compiler_name":{"type":"string","minLength":1},"compiler_version":{"type":"string","minLength":1},"compiler_build":{"type":"string","minLength":1},
+    "compiled_contract_id":{"type":"string","minLength":1},"compiled_contract_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "feature_ids":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string","minLength":1}},
+    "calendar_id":{"type":"string","minLength":1},"calendar_version":{"type":"string","minLength":1},
+    "currency":{"type":"string","pattern":"^[A-Z]{3}$"},"notional_source":{"type":"string"},"annual_rate_source":{"type":"string"},
+    "notional":{"$ref":"../fir/v1_2/fir.schema.json#/$defs/rationalAmount"},
+    "annual_rate":{"$ref":"../fir/v1_2/fir.schema.json#/$defs/rationalAmount"},
+    "day_count_convention":{"enum":["ACT/360","ACT/365F"]},"inception_date":{"type":"string","format":"date"},
+    "maturity_date":{"type":"string","format":"date"},
+    "rule_sections":{"type":"object","additionalProperties":false,"required":["coupon_eligibility","observation_schedule","barriers","autocall_priority","maturity_disposition"],
+      "properties":{"coupon_eligibility":{"type":"object"},"observation_schedule":{"type":"object"},"barriers":{"type":"object"},
+        "autocall_priority":{"type":"object"},"maturity_disposition":{"type":"object"}}},
+    "set":{"type":"object","additionalProperties":false,"required":["FIR","FIR-C14N","FK-RUNTIME","FK-EVENT","FK-EXEC-PROFILE"],
+      "properties":{"FIR":{"const":"1.2"},"FIR-C14N":{"const":"1.2"},"FK-RUNTIME":{"const":"1.2"},
+        "FK-EVENT":{"const":"1.2"},"FK-EXEC-PROFILE":{"const":"1.2"}}},
+    "content_hash":{"type":"string","pattern":"^[a-f0-9]{64}$"}
+  }
+}
