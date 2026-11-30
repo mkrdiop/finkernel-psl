@@ -5,7 +5,6 @@ It does not publish, mutate, refresh or revoke any artifact.
 """
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -13,10 +12,10 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .core import (
-    FAMILY_PRIORITY, CompiledContractArtifact, FIR12Error, canonical_bytes,
-    domain_hash, fail, parse_strict_json, profile_hash, validate_profile,
+    FAMILY_PRIORITY, CompiledContractArtifact, domain_hash, fail,
+    parse_strict_json, validate_profile,
 )
-from .psl_adapter import compiled_artifact, verify_cca_hash
+from .psl_adapter import verify_cca_hash
 
 REGISTRY_DOMAIN = "FK-CURRENCY-REGISTRY/1.2"
 CALENDAR_DOMAIN = "FK-CALENDAR/1.2"
