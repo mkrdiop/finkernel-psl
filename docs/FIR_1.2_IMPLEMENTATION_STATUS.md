@@ -3,7 +3,7 @@
 **Date:** 2026-11-30  
 **Branch:** `fir-1.2/documentary-design`  
 **Authorization:** Project Owner instruction to implement both the FIR/1.2 corpus tooling and the FIR/1.2 runtime core.  
-**Status:** Initial additive implementation committed; conformance tests NOT IMPLEMENTED OR RUN.
+**Status:** PSL/1.1-to-CCA integration, artifact verification/loading and the supported event-driven feature handlers have been implemented additively. Test design is documented; conformance tests NOT IMPLEMENTED OR RUN.
 
 ## 1. Compatibility boundary
 
@@ -20,6 +20,16 @@ FIR/1.2 is implemented in the new `finkernel.v12` package. The existing PSL/FIR 
 | `scripts/materialize_fir12_corpus.py` | Reproducible manifest generator and byte-for-byte `--check` mode |
 | `docs/FK_CONFORMANCE_1.2_CORPUS_MANIFEST.md` | Updated materialization record |
 
+## 3. PSL/1.1 compiler integration
+
+- `src/finkernel/v12/psl_adapter.py` compiles the existing version-isolated `PSL11Compiler` output into a deterministic, content-addressed CCA/1.2.
+- CCA binds the original PSL source digest, compiler name/version/build, source contract ID, CCA ID/hash, SET, stable feature IDs, exact notional/rate representations, contractual dates, calendar version and normalized product rules.
+- `verify_cca_hash` verifies the CCA domain hash and can additionally verify the original source bytes.
+- `src/finkernel/v12/artifacts.py` reads JSON artifacts without writing them, verifies the profile and domain-separated currency-registry/calendar/event-order hashes, checks all ID/version/hash cross-pins and returns read-only in-memory mappings.
+- Runtime handlers now validate CCA-bound coupon feature identity and exact accrual equality, autocall feature identity and redemption fraction, and maturity principal using exact worst-of performance, barrier and equality semantics.
+
+**Supported PSL/1.1 subset is deliberately constrained:** exactly one coupon component with coupon memory disabled; exactly one capital-protection component; at most one autocall; worst-of reference aggregation; price-over-initial performance; local-currency only; aligned product/notional/settlement/underlying currencies; identical observation and settlement calendars; ACT/360 or ACT/365F; autocall and maturity coupon-memory dispositions set to forfeit. Coupon-memory accumulation, FX conversion/quanto, cross-currency contracts, multiple coupon/autocall/capital components and other aggregations fail closed. Coupon eligibility and autocall trigger evaluation remain upstream event facts; runtime validates their CCA feature bindings and the resulting exact amounts but does not pretend to be a market-data/pricing engine.
+
 ## 3. Materialized corpus identity
 
 - Fixture bundle SHA-256: `086a2af7c89a51b441e73bbb19bf0c05253a6311e9fdb106e81bc4063304f2b8`
@@ -30,21 +40,21 @@ FIR/1.2 is implemented in the new `finkernel.v12` package. The existing PSL/FIR 
 
 ## 4. Runtime capability and deliberate limits
 
-The runtime is a side-effect-free logical reducer. It validates SET/profile bindings, requires an explicit CCA hash-verification callback, validates and orders events, computes exact accrual components, records observation/coupon/autocall/correction/control transitions, and creates typed payment or principal obligations only from eligible result/trigger events. Obligations are quantized once and checked against their exact/settlement/difference triad and source-event provenance.
+The runtime is a side-effect-free logical reducer. It validates SET/profile/CCA bindings, validates and orders events, computes exact accrual components, records observation/coupon/autocall/correction/control transitions, verifies coupon amounts against exact accrual, verifies autocall redemption against its explicit principal fraction, and verifies maturity principal against exact worst-of performance and barrier rules. Obligations are quantized once and checked against their exact/settlement/difference triad and source-event provenance.
 
 The runtime deliberately does not invent product economics. Coupon eligibility, autocall decisions and principal trigger facts arrive as validated result/trigger events tied to CCA feature identifiers. The principal path requires an explicit `principal_reference` in CCA normalized rules. Unsupported features fail closed.
 
-The following integration work remains before claiming a complete executable PSL 1.1 to FIR 1.2 product runtime:
+The following work remains before claiming a complete executable PSL 1.1 to FIR 1.2 product runtime:
 
-1. A compiler-side CCA adapter that maps the existing PSL compiler output into the validated CCA schema.
-2. A governed CCA hash-verification implementation and immutable profile/registry/calendar artifact loaders.
-3. Product-specific, contractually approved feature handlers for any PSL features beyond the generic observation/accrual/result/obligation lifecycle included here.
-4. Durable checkpoint/replay and provenance storage, which are explicitly outside the current runtime contract and require separate authorization.
+1. Add and review adapter, artifact-loader, event-handler and corpus-binding tests.
+2. Execute those tests only after separate Project Owner authorization.
+3. Add further product-specific handlers only for explicitly supported and contractually specified PSL features.
+4. Durable checkpoint/replay and provenance storage remain outside the current runtime contract and require separate authorization.
 
 No external persistence, payment rail, transfer or settlement execution is implemented.
 
 ## 5. Verification and authorization boundaries
 
-No test module was added and no test, property, integration, regression or cross-version conformance command was executed. The materializer script was added but has not been run in the repository environment. Therefore syntax/runtime correctness and golden-vector agreement remain unverified; the recorded digests are materialized reference artifacts, not evidence that the implementation passes them.
+No test module was added and no test, property, integration, regression or cross-version conformance command was executed. The separate test design is recorded in `docs/FIR_1.2_INTEGRATION_TEST_PLAN.md`. The materializer script was added but has not been run in the repository environment. The adapter, artifact loader and runtime integration have not been executed. Therefore syntax/runtime correctness and golden-vector agreement remain unverified; the recorded digests are materialized reference artifacts, not evidence that the implementation passes them.
 
 No PR was created; no merge, baseline promotion, tag/release, migration, deployment, external persistence, settlement execution, M2 closure or M3 activation was performed or authorized. Test implementation and execution remain separate Project Owner gates.
