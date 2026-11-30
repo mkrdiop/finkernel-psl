@@ -2,7 +2,7 @@
 
 **Status:** ACCEPTED by the Project Owner (2026-11-30); implementation and hosted CI evidence complete  
 **Branch:** `psl-1.1/ip-05-phoenix-fixture`  
-**Baseline:** IP-04 accepted; tested implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`; evidence dossier commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588`; 6 commits ahead and 0 behind `3dc7bb34a0ac0592b82717436a7f708845f18bb4`  
+**Baseline:** IP-04 accepted at `3dc7bb34a0ac0592b82717436a7f708845f18bb4`; tested implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`; pre-acceptance evidence dossier commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588`; formal acceptance record commit `ef475499db6fa1b1c8f3db9bec301b965cd585bb`. The branch comparison against the IP-04 acceptance commit reports **8 commits ahead, 0 behind**; the IP-05 delta contains only this dossier and the integrated Phoenix reference test file.  
 **Scope:** integrated Phoenix reference scenarios for PSL 1.1 / FIR 1.1 / FK-RUNTIME 1.1
 
 ## 1. Scope and boundaries
@@ -27,8 +27,8 @@ The suite also checks provenance links from generated financial records to sourc
 ## 3. Repository and branch evidence
 
 - Branch exists: `psl-1.1/ip-05-phoenix-fixture`.
-- Compare against IP-04 acceptance commit `3dc7bb34a0ac0592b82717436a7f708845f18bb4`: 5 commits ahead, 0 behind.
-- The compare reports two added paths: `tests/runtime/test_runtime_1_1_phoenix_reference.py` (224 additions, no deletions) and this dossier (57 additions, no deletions). No baseline files are changed in this IP-05 delta.
+- Compared against IP-04 acceptance commit `3dc7bb34a0ac0592b82717436a7f708845f18bb4`: **8 commits ahead, 0 behind**.
+- The current compare reports two changed paths in the IP-05 delta: `tests/runtime/test_runtime_1_1_phoenix_reference.py` (224 additions, no deletions) and this dossier. No baseline files are changed in this IP-05 delta.
 - CI workflow: `.github/workflows/ci.yml`.
 - The workflow runs the FK-RUNTIME 1.1 suite using `pytest -q tests/runtime/test_runtime_1_1_*.py` on Python 3.10, 3.11, and 3.12.
 
@@ -49,7 +49,6 @@ The suite also checks provenance links from generated financial records to sourc
 - Definitive run: [GitHub Actions #318](https://github.com/mkrdiop/finkernel-psl/actions/runs/46482624861).
 - Workflow: `Finkernel CI`; event: `push`; branch: `psl-1.1/ip-05-phoenix-fixture`.
 - Run ID: `46482624861`; final conclusion: `success`.
-- Run started: `2026-11-30T18:17:16Z`; completed: `2026-11-30T18:17:55Z`.
 - Verified head SHA equals the corrective commit above.
 
 | Python | Job ID | Conclusion | FK-RUNTIME 1.1 integrated suite |
@@ -68,17 +67,18 @@ Additional per-job test summaries from the hosted logs:
 - SFI-13 lifecycle/trace/ledger: 23 passed.
 - FK-RUNTIME 1.1 calendar/event/lifecycle/replay: 41 passed.
 
+The evidence dossier was verified by [GitHub Actions #320](https://github.com/mkrdiop/finkernel-psl/actions/runs/46482996786), with all three Python matrix jobs successful. The formal Project Owner acceptance was recorded in commit `ef475499db6fa1b1c8f3db9bec301b965cd585bb`; that acceptance-only documentation commit did not change executable code.
+
 ## 5. Verification conclusion and remaining boundary
 
-The IP-05 integrated Phoenix suite and full CI matrix are verified against implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`. The subsequent dossier-only commit `89c0e276cb2a7d136c806aeabae89c4dbb3cc588` changes no source or test files. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The Project Owner formally accepted IP-05 on 2026-11-30 after review of the integrated scenario evidence and successful hosted CI matrix.
+The IP-05 integrated Phoenix suite and full CI matrix are verified against implementation commit `7b317c2f0540c54e92666691efd19040c457b87c`. The subsequent dossier-only commits do not change source or test files. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The Project Owner formally accepted IP-05 on 2026-11-30 after review of the integrated scenario evidence and successful hosted CI matrix.
 
 Evidence checklist:
-1. Exact workflow run URL, run ID, branch and final commit SHA recorded.
-2. Python 3.10, 3.11 and 3.12 job IDs and terminal conclusions recorded.
-3. Initial failure, root cause, corrective commit and successful rerun recorded.
-4. Final verified run head SHA matches the final IP-05 corrective commit.
-5. Baseline compare confirms 6 commits ahead, 0 behind IP-04 acceptance commit; the IP-05 delta adds only the integrated test module and this evidence dossier.
-6. PSL/FIR 1.0 protected assets remain outside the IP-05 change delta.
+1. Exact workflow run URL, run ID, branch and tested implementation SHA recorded.
+2. Python 3.10, 3.11 and 3.12 jobs all successful.
+3. Full Phoenix lifecycle, autocall, barrier equality, determinism and replay scenarios included.
+4. Frozen PSL 1.0 / FIR 1.0 non-regression gate retained.
+5. IP-05 acceptance decision recorded in this dossier and in the acceptance commit.
 
 ## 6. Acceptance boundary
 
