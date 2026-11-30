@@ -64,6 +64,36 @@ def create_obligation(*,record_type:str,record_id:str,contract_id:str,contract_h
     return _build_record(record_type,record_id,contract_id,contract_hash,cca_id,cca_hash,profile_id,profile_hash,
       set_versions,created_at,source_event_refs,provenance_root,fields)
 
+def create_maturity_disposition(*,record_id:str,contract_id:str,contract_hash:str,cca_id:str,cca_hash:str,
+                                  profile_id:str,profile_hash:str,set_versions:dict[str,str],created_at:str,
+                                  exact_amount:RationalAmount,disposition_action:str,lifecycle_cause:str,
+                                  source_event_refs:tuple[dict[str,str],...],source_balance_ref:dict[str,str],
+                                  provenance_root:str)->FIR12Record:
+    if exact_amount.as_fraction()<=0:raise ValueError("MaturityDisposition exact amount must be positive")
+    if disposition_action not in {"PAY_ALL","FORFEIT"}:raise ValueError("Unsupported terminal maturity disposition action")
+    if lifecycle_cause not in {"MATURITY","AUTOCALL"}:raise ValueError("MaturityDisposition requires MATURITY or AUTOCALL cause")
+    if not source_event_refs or not source_balance_ref:raise ValueError("MaturityDisposition requires source events and memory-balance reference")
+    fields={"exact_amount":exact_amount.to_dict(),"currency":exact_amount.currency,
+      "disposition_action":disposition_action,"lifecycle_cause":lifecycle_cause,"source_balance_ref":source_balance_ref}
+    return _build_record("MaturityDisposition",record_id,contract_id,contract_hash,cca_id,cca_hash,
+      profile_id,profile_hash,set_versions,created_at,source_event_refs,provenance_root,fields)
+
+def create_monetary_adjustment(*,record_id:str,contract_id:str,contract_hash:str,cca_id:str,cca_hash:str,
+                               profile_id:str,profile_hash:str,set_versions:dict[str,str],created_at:str,
+                               exact_amount:RationalAmount,adjustment_type:str,reason:str,
+                               source_event_refs:tuple[dict[str,str],...],provenance_root:str,
+                               source_balance_ref:dict[str,str]|None=None,
+                               source_principal_ref:dict[str,str]|None=None)->FIR12Record:
+    if exact_amount.as_fraction()==0:raise ValueError("MonetaryAdjustment exact amount must be non-zero")
+    if not adjustment_type or not reason or not source_event_refs:
+        raise ValueError("MonetaryAdjustment requires type, reason and source event references")
+    fields={"exact_amount":exact_amount.to_dict(),"currency":exact_amount.currency,
+      "adjustment_type":adjustment_type,"reason":reason}
+    if source_balance_ref:fields["source_balance_ref"]=source_balance_ref
+    if source_principal_ref:fields["source_principal_ref"]=source_principal_ref
+    return _build_record("MonetaryAdjustment",record_id,contract_id,contract_hash,cca_id,cca_hash,
+      profile_id,profile_hash,set_versions,created_at,source_event_refs,provenance_root,fields)
+
 @dataclass(frozen=True)
 class CouponMemoryBalance:
     balance_id:str
