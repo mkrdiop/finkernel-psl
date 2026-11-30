@@ -351,6 +351,10 @@ def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_has
         fail("UNSUPPORTED_VERSION_TUPLE", "EVENT", "unsupported_event_schema")
     if tuple(event["SET"]) != SET:
         fail("UNSUPPORTED_VERSION_TUPLE", "EVENT", "semantic_execution_tuple_mismatch")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(event["contract_content_hash"])):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_contract_content_hash")
+    if not isinstance(event["provenance_refs"], list):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "provenance_refs_must_be_array")
     if event["profile_id"] != profile_id or event["profile_hash"] != pinned_profile_hash:
         fail("PROFILE_HASH_MISMATCH", "PROFILE", "event_profile_binding_mismatch")
     for field in ("event_id", "producer_namespace", "producer_id", "stream_id", "contract_id", "correlation_id"):
@@ -547,6 +551,10 @@ def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
         fail("INVALID_OBLIGATION_AMOUNT", "FIR", "principal_fields_required")
     if kind == "PaymentObligation" and not payment_reason:
         fail("INVALID_OBLIGATION_AMOUNT", "FIR", "payment_reason_required")
+    if not record_id or not contract_id or not contract_hash or not cca_id or not cca_hash or not lifecycle_cause:
+        fail("INVALID_OBLIGATION_AMOUNT", "FIR", "obligation_identity_fields_required")
+    if not source_event_refs:
+        fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "obligation_requires_source_event_refs")
     if kind == "RefundObligation" and (not refund_reason or not original_obligation_ref):
         fail("INVALID_OBLIGATION_AMOUNT", "FIR", "refund_fields_required")
     precision = profile["settlement_precision"]
@@ -554,7 +562,7 @@ def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
     if currency_entry is None:
         fail("UNSUPPORTED_CURRENCY", "PROFILE", "obligation_currency_not_in_registry")
     minor_units = currency_entry.get("minor_unit_precision") if isinstance(currency_entry, Mapping) else currency_entry
-    if not isinstance(minor_units, int) or isinstance(minor_units, bool):
+    if not isinstance(minor_units, int) or isinstance(minor_units, bool) or not 0 <= minor_units <= 9:
         fail("INVALID_PROFILE", "PROFILE", "currency_minor_unit_precision_invalid")
     if precision != minor_units and not profile.get("settlement_profile_id"):
         fail("INVALID_PROFILE", "PROFILE", "nonstandard_precision_requires_named_settlement_profile")
