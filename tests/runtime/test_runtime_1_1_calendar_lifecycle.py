@@ -104,3 +104,28 @@ def test_missing_calendar_hash_fails_closed():
         reduce_lifecycle(contract=contract, contract_hash="a" * 64,
             events=EventStream(()), initial_fixings={},
             calendar_bundle=calendar, expected_calendar_bundle_hash="0" * 64)
+
+
+@pytest.mark.parametrize(("action", "expected_obligations", "expected_forfeited"), [
+    ("pay_all", 1, "0"),
+    ("forfeit", 0, "2465.753424657534246575342466"),
+])
+def test_maturity_disposition_is_explicit_and_evidenced(action, expected_obligations, expected_forfeited):
+    raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    raw["execution_terms"]["maturity_redemption"]["coupon_memory_disposition"]["action"] = action
+    contract, calendar = FIR11Contract.model_validate(raw), make_calendar()
+    source = contract.execution_terms.performance.initial_fixing_source
+    initial = make_event("INITIAL_FIXING", "2027-01-14", source, {"fixings": {}})
+    observation = make_event("OBSERVATION_FIXING", "2027-04-15", "obs-1",
+        {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"},
+         "accrual_start_date": "2027-01-15", "observation_index": 1})
+    maturity = make_event("MATURITY_REDEMPTION", "2032-01-15", "maturity",
+        {"performances": {"NKY": "0.6", "SPX": "0.6", "SX5E": "0.6"}})
+    result = reduce_lifecycle(contract=contract, contract_hash="a" * 64,
+        events=EventStream((initial, observation, maturity)),
+        initial_fixings={source: {}}, calendar_bundle=calendar,
+        expected_calendar_bundle_hash=calendar.content_hash)
+    assert len(result.state.obligations) == expected_obligations
+    assert result.state.disposition.action == action
+    assert result.state.disposition.forfeited_amount == expected_forfeited
+    assert result.state.coupon_memory == "0"
