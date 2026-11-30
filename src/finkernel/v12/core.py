@@ -540,21 +540,24 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
                 "resource_limits", "effective_from", "effective_until", "profile_hash"}
     if required - set(profile):
         fail("INVALID_PROFILE", "PROFILE", "profile_fields_missing")
-    if tuple(profile["SET"]) != SET:
+    if not isinstance(profile["SET"], (list, tuple)) or tuple(profile["SET"]) != SET:
         fail("UNSUPPORTED_VERSION_TUPLE", "PROFILE", "profile_set_mismatch")
     if profile["profile_schema_version"] != "1.2":
         fail("INVALID_PROFILE", "PROFILE", "unsupported_profile_schema_version")
     if profile["supported_psl_version"] != "PSL/1.1" or profile["supported_cca_schema_version"] != "1.2":
         fail("UNSUPPORTED_VERSION_TUPLE", "PROFILE", "unsupported_profile_language_or_cca_schema")
-    if not profile["day_count_conventions"] or not set(profile["day_count_conventions"]) <= {"ACT/360", "ACT/365F"}:
+    if (not isinstance(profile["day_count_conventions"], (list, tuple))
+            or not profile["day_count_conventions"]
+            or not set(profile["day_count_conventions"]) <= {"ACT/360", "ACT/365F"}):
         fail("INVALID_PROFILE", "PROFILE", "unsupported_profile_day_count_policy")
     actual = profile_hash(profile)
     if actual != profile["profile_hash"]:
         fail("PROFILE_HASH_MISMATCH", "PROFILE", "profile_hash_invalid")
     if not isinstance(profile["currency_registry"], Mapping) or not isinstance(profile["supported_feature_ids"], (list, tuple)):
         fail("INVALID_PROFILE", "PROFILE", "currency_registry_or_feature_registry_invalid")
-    if len(profile["supported_feature_ids"]) != len(set(profile["supported_feature_ids"])):
-        fail("INVALID_PROFILE", "PROFILE", "duplicate_supported_feature_id")
+    if (len(profile["supported_feature_ids"]) != len(set(profile["supported_feature_ids"]))
+            or any(not isinstance(item, str) or not item for item in profile["supported_feature_ids"])):
+        fail("INVALID_PROFILE", "PROFILE", "supported_feature_registry_invalid")
     for hash_field in ("currency_registry_hash", "calendar_hash", "ordering_policy_hash", "settlement_policy_hash", "cca_hash"):
         if not re.fullmatch(r"[0-9a-f]{64}", str(profile[hash_field])):
             fail("INVALID_PROFILE", "PROFILE", "invalid_pinned_artifact_hash", hash_field)
@@ -572,7 +575,9 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
             fail("INVALID_PROFILE", "PROFILE", "profile_precision_policy_invalid")
     else:
         fail("INVALID_PROFILE", "PROFILE", "profile_precision_policy_invalid")
-    if not set(profile["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}:
+    if (not isinstance(profile["rounding_modes"], (list, tuple))
+            or not profile["rounding_modes"]
+            or not set(profile["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}):
         fail("INVALID_PROFILE", "PROFILE", "profile_rounding_mode_invalid")
     if profile["rounding_mode"] not in profile["rounding_modes"]:
         fail("INVALID_PROFILE", "PROFILE", "default_rounding_mode_not_permitted")
