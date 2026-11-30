@@ -220,6 +220,10 @@ class FIR12Runtime:
             if balance_ref:
                 balance_node="memory-balance:"+balance_ref["balance_id"]
                 if balance_node in graph.nodes:graph.add_edge("ROUNDED_FROM",balance_node,node)
+            original_ref=record.fields.get("original_obligation_ref")
+            if original_ref:
+                original_node="obligation:"+original_ref["record_id"]
+                if original_node in graph.nodes:graph.add_edge("REVERSES",node,original_node)
             graph.validate_obligation(node)
     def _check_amount_limits(self,amount:RationalAmount,*,input_value:bool)->None:
         limit_key="numerator_input_digits" if input_value else "intermediate_digits"
@@ -247,6 +251,7 @@ class FIR12Runtime:
             refs.append({"event_id":event_id,"event_hash":digest})
         return tuple(refs)
     def _new_memory_balance(self,state:LifecycleState,event:EventEnvelope,amount:RationalAmount,refs:tuple[dict[str,str],...])->CouponMemoryBalance:
+        self._check_amount_limits(amount,input_value=False)
         prior_refs=state.coupon_memory_record.source_event_refs if state.coupon_memory_record else ()
         event_ref=({"event_id":event.event_id,"event_hash":event.event_hash},)
         combined={item["event_id"]:item for item in (*prior_refs,*refs,*event_ref)}
@@ -320,8 +325,16 @@ class FIR12Runtime:
                 state.superseded_event_ids.add(p["target_event_id"])
             elif p["action"]=="REVERSE":
                 reference=p["reversal_reference"]
-                if reference not in state.processed_event_hashes and not any(r.record_id==reference for r in state.records):
-                    raise FIR12Error("CORRECTION_TARGET_NOT_FOUND","RUNTIME","reversal reference is not a known event or lifecycle record")
+                original=next((r for r in state.records if r.record_id==reference and r.record_type in {"PaymentObligation","PrincipalPaymentObligation"}),None)
+                if original is None:raise FIR12Error("REVERSAL_REFERENCE_NOT_OBLIGATION","RUNTIME","REVERSE must reference an existing payment or principal obligation")
+                if any(r.record_type=="RefundObligation" and r.fields.get("original_obligation_ref",{}).get("record_id")==reference for r in state.records):
+                    raise FIR12Error("DUPLICATE_REVERSAL","RUNTIME","obligation already has a refund reversal")
+                original_amount=RationalAmount.parse(original.fields["exact_amount"])
+                original_refs={item["event_id"]:item for item in (*original.source_event_refs,{"event_id":event.event_id,"event_hash":event.event_hash})}
+                refund=self._obligation("RefundObligation",event,original_amount,original.fields["rounding_mode"],
+                    tuple(original_refs[key] for key in sorted(original_refs)),reason=p["reason"],
+                    original_obligation_ref={"record_id":original.record_id,"record_hash":original.record_hash})
+                state.records.append(refund)
             state.transition_trace.append({"event_id":event.event_id,"transition":"CORRECTION_RECORDED","action":p["action"],"target_event_id":p["target_event_id"]})
         elif event.event_type in {"STREAM_RESET","REPLAY_CONTROL"}:
             state.transition_trace.append({"event_id":event.event_id,"transition":event.event_type})
@@ -344,7 +357,8 @@ class FIR12Runtime:
         return mode
     def _obligation(self,record_type:str,event:EventEnvelope,amount:RationalAmount,mode:str,refs:tuple[dict[str,str],...],
                     *,reason:str="",coupon_period_id:str|None=None,lifecycle_cause:str="",
-                    source_principal_ref:dict[str,str]|None=None,source_balance_ref:dict[str,str]|None=None)->FIR12Record:
+                    source_principal_ref:dict[str,str]|None=None,source_balance_ref:dict[str,str]|None=None,
+                    original_obligation_ref:dict[str,str]|None=None)->FIR12Record:
         if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","obligation currency differs from CCA")
         self._check_amount_limits(amount,input_value=False)
         record_id=hashlib.sha256((event.event_hash+"|"+record_type+"|"+reason+"|"+lifecycle_cause).encode()).hexdigest()[:32]
@@ -354,7 +368,7 @@ class FIR12Runtime:
           exact_amount=amount,precision=self.profile.settlement_precision[amount.currency],rounding_mode=mode,
           currency_registry_id=self.currency_registry.registry_id,currency_registry_hash=self.currency_registry.content_hash,
           source_event_refs=refs,source_principal_ref=source_principal_ref,source_balance_ref=source_balance_ref,
-          lifecycle_cause=lifecycle_cause,reason=reason,coupon_period_id=coupon_period_id,
+          original_obligation_ref=original_obligation_ref,lifecycle_cause=lifecycle_cause,reason=reason,coupon_period_id=coupon_period_id,
           provenance_root=hashlib.sha256((self.cca.content_hash+event.event_hash).encode()).hexdigest())
         from finkernel.fir.v1_2.canonicalizer import canonical_bytes
         if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
