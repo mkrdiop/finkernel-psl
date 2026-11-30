@@ -515,6 +515,15 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
     actual = profile_hash(profile)
     if actual != profile["profile_hash"]:
         fail("PROFILE_HASH_MISMATCH", "PROFILE", "profile_hash_invalid")
+    if not isinstance(profile["currency_registry"], Mapping):
+        fail("INVALID_PROFILE", "PROFILE", "currency_registry_snapshot_invalid")
+    for hash_field in ("currency_registry_hash", "calendar_hash", "ordering_policy_hash", "cca_hash"):
+        if not re.fullmatch(r"[0-9a-f]{64}", str(profile[hash_field])):
+            fail("INVALID_PROFILE", "PROFILE", "invalid_pinned_artifact_hash", hash_field)
+    if not isinstance(profile["resource_limits"], Mapping):
+        fail("INVALID_PROFILE", "PROFILE", "resource_limits_must_be_mapping")
+    _utc_timestamp(profile["effective_from"], "effective_from")
+    _utc_timestamp(profile["effective_until"], "effective_until")
     if not 0 <= profile["settlement_precision"] <= 9:
         fail("INVALID_PROFILE", "PROFILE", "profile_precision_invalid")
     if not set(profile["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}:
