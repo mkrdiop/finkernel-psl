@@ -22,7 +22,7 @@ CALENDAR_DOMAIN = "FK-CALENDAR/1.2"
 ORDERING_DOMAIN = "FK-EVENT-ORDER/1.2"
 MAX_ARTIFACT_BYTES = 1_048_576
 ORDER_KEYS = (
-    "contract_observation_sequence", "effective_date", "family_priority",
+    "contract_observation_sequence", "effective_date", "event_family_priority",
     "producer_namespace", "producer_id", "stream_id", "producer_sequence", "event_id",
 )
 
@@ -31,7 +31,7 @@ class FrozenDict(dict):
     """JSON-serializable dict that rejects mutation after construction."""
     def _immutable(self, *args: Any, **kwargs: Any) -> None:
         raise TypeError("verified artifact mappings are immutable")
-    __setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = _immutable
+    __setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = __ior__ = _immutable
 
 
 def _freeze(value: Any) -> Any:
