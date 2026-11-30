@@ -61,6 +61,8 @@ class FIR12Runtime:
             raise FIR12Error("INVALID_PROFILE","RUNTIME","PSL/1.1 settlement precision differs from pinned currency registry/profile")
         if revocation:revocation.verify(profile)
         self.cca,self.profile,self.calendar,self.currency_registry,self.revocation=cca,profile,calendar,currency_registry,revocation
+        self._check_amount_limits(RationalAmount.parse(cca.notional),input_value=True)
+        self._check_amount_limits(RationalAmount.parse(cca.annual_rate),input_value=True)
     def calculate_accrual(self,start:str,end:str,convention:str|None=None)->RationalAmount:
         start_date,end_date=date.fromisoformat(start),date.fromisoformat(end)
         if start_date>=end_date:raise FIR12Error("INVALID_ACCRUAL_PERIOD","RUNTIME","accrual interval must be positive and [start,end)")
@@ -71,11 +73,19 @@ class FIR12Runtime:
         notional,rate=RationalAmount.parse(self.cca.notional),RationalAmount.parse(self.cca.annual_rate)
         if notional.currency!=self.cca.currency or rate.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","CCA rational inputs must carry product currency")
         basis=360 if convention=="ACT/360" else 365
-        return RationalAmount.from_fraction(notional.as_fraction()*rate.as_fraction()*Fraction((end_date-start_date).days,basis),self.cca.currency)
+        result=RationalAmount.from_fraction(notional.as_fraction()*rate.as_fraction()*Fraction((end_date-start_date).days,basis),self.cca.currency)
+        self._check_amount_limits(result,input_value=False)
+        return result
     def reduce(self,events:Iterable[EventEnvelope],initial_state:LifecycleState|None=None)->RuntimeResult:
         state=deepcopy(initial_state) if initial_state is not None else LifecycleState()
         incoming=list(events);batch_limit=self.profile.resource_limits.get("batch_events",10000)
-        if len(incoming)>batch_limit:raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","EVENT","batch exceeds profile event limit")
+        if len(incoming)>batch_limit or len(incoming)>self.profile.resource_limits.get("ordering_buffer",10000):
+            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","EVENT","batch exceeds profile batch or ordering-buffer limit")
+        for event in incoming:
+            key=(event.producer_namespace,event.producer_id,event.contract_id,event.stream_id)
+            delta=event.producer_sequence-state.producer_sequences.get(key,0)
+            if delta>self.profile.resource_limits.get("producer_sequence_window",100000):
+                raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","EVENT","producer sequence window exceeds profile limit")
         from finkernel.fir.v1_2.canonicalizer import canonical_bytes
         for event in incoming:
             if len(canonical_bytes(event.payload))>self.profile.resource_limits.get("event_payload_bytes",786432):
@@ -192,6 +202,16 @@ class FIR12Runtime:
             if balance_ref:
                 balance_node="memory-balance:"+balance_ref["balance_id"]
                 if balance_node in graph.nodes:graph.add_edge("ROUNDED_FROM",balance_node,node)
+    def _check_amount_limits(self,amount:RationalAmount,*,input_value:bool)->None:
+        limit_key="numerator_input_digits" if input_value else "intermediate_digits"
+        limit=self.profile.resource_limits[limit_key]
+        numerator=len(amount.numerator.lstrip("-"));denominator=len(amount.denominator)
+        if numerator>limit or denominator>limit:
+            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","rational amount exceeds profile digit limit",{"limit":limit_key,"maximum":limit})
+        if input_value and denominator>self.profile.resource_limits["denominator_input_digits"]:
+            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","rational denominator exceeds profile digit limit")
+    def _parse_amount(self,value:dict[str,str])->RationalAmount:
+        amount=RationalAmount.parse(value);self._check_amount_limits(amount,input_value=True);return amount
     def _validate_binding(self,event:EventEnvelope)->None:
         if event.contract_id!=self.cca.source_contract_id or event.contract_content_hash!=self.cca.compiled_contract_hash:
             raise FIR12Error("CONTRACT_HASH_MISMATCH","RUNTIME","event contract binding differs from CCA")
@@ -218,7 +238,14 @@ class FIR12Runtime:
           profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,
           exact_amount=amount,as_of=event.effective_date,created_at=event.event_time,source_event_refs=source_refs,
           provenance_root=hashlib.sha256((self.cca.content_hash+event.event_hash).encode()).hexdigest())
+        from finkernel.fir.v1_2.canonicalizer import canonical_bytes
+        if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
+            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","obligation record exceeds profile byte limit")
+        return record
         state.memory_balances.append(record);state.coupon_memory=amount;state.coupon_memory_record=record
+        from finkernel.fir.v1_2.canonicalizer import canonical_bytes
+        if len(canonical_bytes(record.to_dict()))>self.profile.resource_limits["canonical_record_bytes"]:
+            raise FIR12Error("RESOURCE_LIMIT_EXCEEDED","FIR","coupon memory record exceeds profile byte limit")
         return record
     def _apply(self,state:LifecycleState,event:EventEnvelope)->None:
         p=event.payload
@@ -240,7 +267,7 @@ class FIR12Runtime:
             if accrued is None:raise FIR12Error("PROVENANCE_INCOMPLETE","RUNTIME","coupon result has no preceding exact accrual input")
             refs=self._source_refs(state,p["source_observation_event_ids"],event)
             if p["eligible"]:
-                amount=RationalAmount.parse(p["exact_coupon_amount"])
+                amount=self._parse_amount(p["exact_coupon_amount"])
                 if amount.currency!=self.cca.currency or amount.as_fraction()!=accrued.as_fraction():
                     raise FIR12Error("COUPON_AMOUNT_MISMATCH","RUNTIME","coupon result must equal exact CCA accrual")
                 payable=amount.add(state.coupon_memory) if state.coupon_memory else amount
@@ -258,7 +285,7 @@ class FIR12Runtime:
             for feature in (p["trigger_feature_id"],p["redemption_feature_id"]):
                 if feature not in self.cca.feature_ids:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","autocall result references unknown CCA feature")
             if p["triggered"]:
-                refs=self._source_refs(state,[p["observation_event_id"]],event);amount=RationalAmount.parse(p["exact_redemption_amount"])
+                refs=self._source_refs(state,[p["observation_event_id"]],event);amount=self._parse_amount(p["exact_redemption_amount"])
                 principal=self._obligation("PrincipalPaymentObligation",event,amount,self._rounding_mode("autocall_priority"),refs,
                   lifecycle_cause="AUTOCALL",source_principal_ref={"contract_id":self.cca.source_contract_id,"contract_hash":self.cca.compiled_contract_hash})
                 state.records.append(principal)
@@ -266,7 +293,7 @@ class FIR12Runtime:
                 state.status="TERMINATED_AUTOCALL";state.transition_trace.append({"event_id":event.event_id,"transition":"TERMINATED_AUTOCALL","record_id":principal.record_id})
         elif event.event_type=="PRINCIPAL_MATURITY_TRIGGER":
             if p["lifecycle_feature_id"] not in self.cca.feature_ids:raise FIR12Error("UNSUPPORTED_CONTRACT_FEATURE","RUNTIME","maturity trigger references unknown CCA feature")
-            refs=self._source_refs(state,p["source_observation_event_ids"],event);amount=RationalAmount.parse(p["exact_principal_amount"])
+            refs=self._source_refs(state,p["source_observation_event_ids"],event);amount=self._parse_amount(p["exact_principal_amount"])
             principal=self._obligation("PrincipalPaymentObligation",event,amount,self._rounding_mode("maturity_disposition"),refs,
               lifecycle_cause=p["trigger_kind"],source_principal_ref={"contract_id":self.cca.source_contract_id,"contract_hash":self.cca.compiled_contract_hash})
             state.records.append(principal);self._dispose_memory(state,event,refs,self.cca.rule_sections["maturity_disposition"].get("coupon_memory_action"))
@@ -297,8 +324,9 @@ class FIR12Runtime:
                     *,reason:str="",coupon_period_id:str|None=None,lifecycle_cause:str="",
                     source_principal_ref:dict[str,str]|None=None,source_balance_ref:dict[str,str]|None=None)->FIR12Record:
         if amount.currency!=self.cca.currency:raise FIR12Error("CURRENCY_MISMATCH","RUNTIME","obligation currency differs from CCA")
+        self._check_amount_limits(amount,input_value=False)
         record_id=hashlib.sha256((event.event_hash+"|"+record_type+"|"+reason+"|"+lifecycle_cause).encode()).hexdigest()[:32]
-        return create_obligation(record_type=record_type,record_id=record_id,contract_id=self.cca.source_contract_id,
+        record=create_obligation(record_type=record_type,record_id=record_id,contract_id=self.cca.source_contract_id,
           contract_hash=self.cca.compiled_contract_hash,cca_id=self.cca.cca_id,cca_hash=self.cca.content_hash,
           profile_id=self.profile.profile_id,profile_hash=self.profile.profile_hash,set_versions=SET_12,created_at=event.event_time,
           exact_amount=amount,precision=self.profile.settlement_precision[amount.currency],rounding_mode=mode,
