@@ -114,7 +114,8 @@ def test_phoenix_full_reference_lifecycle_and_maturity_below_barrier():
     assert len(result.state.principal_obligations) == 1
     principal = result.state.principal_obligations[0]
     assert principal.exact_amount == "55000"
-    assert principal.settlement_amount == "55000.00"
+    assert principal.settlement_amount == "55000"
+    assert principal.precision == 2
     assert principal.currency == "EUR"
     assert principal.due_date >= contract.terms.maturity_date
 
@@ -150,7 +151,8 @@ def test_phoenix_maturity_barrier_equality_is_protected_end_to_end():
     # The reference contract explicitly treats equality with the 60% barrier
     # as protected, so maturity principal remains 100% of notional.
     assert principal.exact_amount == "100000"
-    assert principal.settlement_amount == "100000.00"
+    assert principal.settlement_amount == "100000"
+    assert principal.precision == 2
 
 
 def test_phoenix_reference_stream_and_reduction_are_deterministic_and_replay_safe():
