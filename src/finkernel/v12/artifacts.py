@@ -20,6 +20,7 @@ from .psl_adapter import verify_cca_hash
 REGISTRY_DOMAIN = "FK-CURRENCY-REGISTRY/1.2"
 CALENDAR_DOMAIN = "FK-CALENDAR/1.2"
 ORDERING_DOMAIN = "FK-EVENT-ORDER/1.2"
+SETTLEMENT_DOMAIN = "FK-SETTLEMENT-POLICY/1.2"
 MAX_ARTIFACT_BYTES = 1_048_576
 ORDER_KEYS = (
     "contract_observation_sequence", "effective_date", "event_family_priority",
@@ -98,6 +99,7 @@ class LoadedExecutionArtifacts:
     currency_registry: Mapping[str, Any]
     calendar: Mapping[str, Any]
     ordering_policy: Mapping[str, Any]
+    settlement_policy: Mapping[str, Any]
     cca: CompiledContractArtifact
     cca_value: Mapping[str, Any]
 
@@ -116,6 +118,7 @@ def load_execution_artifacts(
     currency_registry_path: str | Path,
     calendar_path: str | Path,
     ordering_policy_path: str | Path,
+    settlement_policy_path: str | Path,
     cca_path: str | Path,
     execution_time: str,
     source_text: str,
@@ -129,6 +132,7 @@ def load_execution_artifacts(
     registry = _read_json(currency_registry_path, "currency_registry")
     calendar = _read_json(calendar_path, "calendar_snapshot")
     ordering = _read_json(ordering_policy_path, "ordering_policy")
+    settlement = _read_json(settlement_policy_path, "settlement_policy")
     cca = _read_json(cca_path, "compiled_contract_artifact")
 
     validate_profile(profile)
@@ -140,6 +144,9 @@ def load_execution_artifacts(
     )
     ordering_digest = _verify_domain_artifact(
         ordering, "ordering_policy_hash", ORDERING_DOMAIN, "ordering_policy"
+    )
+    settlement_digest = _verify_domain_artifact(
+        settlement, "settlement_policy_hash", SETTLEMENT_DOMAIN, "settlement_policy"
     )
     if not isinstance(source_text, str) or not verify_cca_hash(cca, source_text):
         fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_hash_or_source_hash_verification_failed")
@@ -216,6 +223,29 @@ def load_execution_artifacts(
             or profile["ordering_policy_hash"] != ordering_digest):
         fail("PROFILE_HASH_MISMATCH", "PROFILE", "ordering_policy_profile_pin_mismatch")
 
+    required_settlement = {
+        "policy_id", "version", "currency", "precision", "rounding_modes",
+        "default_rounding_mode", "effective_from", "effective_until", "settlement_policy_hash",
+    }
+    if required_settlement - set(settlement):
+        fail("INVALID_PROFILE", "PROFILE", "settlement_policy_schema_invalid")
+    if (profile["settlement_policy_id"] != settlement["policy_id"]
+            or profile["settlement_policy_version"] != settlement["version"]
+            or profile["settlement_policy_hash"] != settlement_digest):
+        fail("PROFILE_HASH_MISMATCH", "PROFILE", "settlement_policy_profile_pin_mismatch")
+    if settlement["currency"] != cca["currency"]:
+        fail("INVALID_PROFILE", "PROFILE", "settlement_policy_currency_mismatch")
+    if (not isinstance(settlement["precision"], int) or isinstance(settlement["precision"], bool)
+            or not 0 <= settlement["precision"] <= 9):
+        fail("INVALID_PROFILE", "PROFILE", "settlement_policy_precision_invalid")
+    if (not isinstance(settlement["rounding_modes"], list)
+            or not set(settlement["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}
+            or settlement["default_rounding_mode"] not in settlement["rounding_modes"]):
+        fail("INVALID_PROFILE", "PROFILE", "settlement_policy_rounding_modes_invalid")
+    if (profile["rounding_mode"] != settlement["default_rounding_mode"]
+            or not set(profile["rounding_modes"]) <= set(settlement["rounding_modes"])):
+        fail("INVALID_PROFILE", "PROFILE", "settlement_policy_rounding_binding_mismatch")
+
     if (profile["cca_id"] != cca["compiled_contract_id"]
             or profile["cca_hash"] != cca["compiled_contract_hash"]):
         fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "profile_cca_pin_mismatch")
@@ -230,12 +260,18 @@ def load_execution_artifacts(
                           if isinstance(precision_policy, Mapping) else precision_policy)
     if selected_precision != registry["currencies"][cca["currency"]]["minor_unit_precision"]:
         fail("INVALID_PROFILE", "PROFILE", "nonstandard_settlement_precision_requires_separate_exception_artifact")
+    if selected_precision != settlement["precision"]:
+        fail("INVALID_PROFILE", "PROFILE", "settlement_policy_precision_mismatch")
 
     now = _utc(execution_time, "execution_time")
     start = _utc(profile["effective_from"], "profile.effective_from")
     end = _utc(profile["effective_until"], "profile.effective_until")
     if end <= start or not (start <= now < end):
         fail("PROFILE_BOUNDARY_CROSSED", "PROFILE", "profile_not_effective_at_execution_time")
+    settlement_start = _utc(settlement["effective_from"], "settlement_policy.effective_from")
+    settlement_end = _utc(settlement["effective_until"], "settlement_policy.effective_until")
+    if settlement_end <= settlement_start or not (settlement_start <= now < settlement_end):
+        fail("PROFILE_BOUNDARY_CROSSED", "PROFILE", "settlement_policy_not_effective_at_execution_time")
     revocation = profile.get("revocation")
     if revocation is not None:
         if not isinstance(revocation, Mapping):
@@ -249,6 +285,7 @@ def load_execution_artifacts(
         currency_registry=_freeze(registry),
         calendar=_freeze(calendar),
         ordering_policy=_freeze(ordering),
+        settlement_policy=_freeze(settlement),
         cca=CompiledContractArtifact(_freeze(cca)),
         cca_value=_freeze(cca),
         source_contract_hash=cca["source_contract_hash"],
