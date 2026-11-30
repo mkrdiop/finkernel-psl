@@ -183,6 +183,12 @@ def test_phoenix_autocall_terminates_integrated_contract_stream():
     contract = phoenix_contract()
     calendar = phoenix_calendar()
     observations = reference_fixings(contract, "0.80")
+    plan = build_observation_plan(
+        contract, calendar, expected_hash=calendar.content_hash
+    )
+    observations[plan[1].effective_date] = {
+        "NKY": "1.0", "SPX": "1.0", "SX5E": "1.0"
+    }
     first_two = build_lifecycle_event_stream(
         contract,
         CONTRACT_HASH,
