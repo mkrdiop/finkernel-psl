@@ -1,12 +1,13 @@
 """Typed immutable data contracts for FIR 1.1; no runtime behavior."""
 from __future__ import annotations
 from typing import Annotated, Literal, Optional, Tuple, Union
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Currency = Literal["EUR", "USD", "JPY", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK"]
 RoundingMode = Literal["half_even", "half_up", "toward_zero"]
-DecimalString = Annotated[str, Field(pattern=r"^(?:0|0\\.[0-9]*[1-9]|[1-9][0-9]*(?:\\.[0-9]*[1-9])?)$")]
-SignedDecimalString = Annotated[str, Field(pattern=r"^(?:0|-?(?:0\\.[0-9]*[1-9]|[1-9][0-9]*(?:\\.[0-9]*[1-9])?))$")]
+DecimalString = Annotated[str, Field(pattern=r"^(?:0|0\.[0-9]*[1-9]|[1-9][0-9]*(?:\.[0-9]*[1-9])?)$")]
+PositiveDecimalString = Annotated[str, Field(pattern=r"^(?:0\.[0-9]*[1-9]|[1-9][0-9]*(?:\.[0-9]*[1-9])?)$")]
+SignedDecimalString = Annotated[str, Field(pattern=r"^(?:0|-?(?:0\.[0-9]*[1-9]|[1-9][0-9]*(?:\.[0-9]*[1-9])?))$")]
 Sha256 = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 UUIDString = Annotated[str, Field(pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")]
 
@@ -21,7 +22,7 @@ class FIR11Product(FIR11Node):
     currency: Currency
 
 class FIR11Money(FIR11Node):
-    amount: DecimalString
+    amount: PositiveDecimalString
     currency: Currency
 
 class FIR11Settlement(FIR11Node):
@@ -44,7 +45,7 @@ class FIR11Underlying(FIR11Node):
     type: Literal["equity_index", "equity"]
     name: str
     currency: Currency
-    market_identifier: Optional[FIR11MarketIdentifier] = None
+    market_identifier: Optional[FIR11MarketIdentifier]
 
 class FIR11Reference(FIR11Node):
     aggregation: Literal["WORST_OF", "BEST_OF"]
@@ -59,11 +60,19 @@ class FIR11ObservationSchedule(FIR11Node):
 class FIR11Condition(FIR11Node):
     reference: str
     operator: Literal["GTE", "GT", "LTE", "LT"]
-    threshold: DecimalString
+    threshold: PositiveDecimalString
 
 class FIR11CouponMemorySettings(FIR11Node):
     enabled: bool
     unpaid_coupon: Optional[Literal["accumulate"]] = None
+
+    @model_validator(mode="after")
+    def validate_memory_policy(self):
+        if self.enabled and self.unpaid_coupon != "accumulate":
+            raise ValueError("enabled coupon memory requires unpaid_coupon='accumulate'")
+        if not self.enabled and self.unpaid_coupon is not None:
+            raise ValueError("disabled coupon memory must omit unpaid_coupon")
+        return self
 
 class FIR11MemoryCouponParams(FIR11Node):
     annual_rate: DecimalString
@@ -76,7 +85,7 @@ class FIR11AutocallParams(FIR11Node):
     terminate_product: Literal[True]
 
 class FIR11CapitalProtectionParams(FIR11Node):
-    barrier_level: DecimalString
+    barrier_level: PositiveDecimalString
     observation: Literal["maturity"]
 
 class FIR11MemoryCoupon(FIR11Node):
@@ -102,11 +111,11 @@ class FIR11Performance(FIR11Node):
     price_field: Literal["close", "official_close", "adjusted_close"]
     formula: Literal["price_over_initial"]
     fx_treatment: Literal["local_currency", "convert_to_product_currency", "quanto"]
-    fx_fixing_date_rule: Optional[str] = None
-    fx_fixing_source: Optional[str] = None
-    fx_quote_convention: Optional[Literal["product_per_underlying", "underlying_per_product"]] = None
-    quanto_rate: Optional[DecimalString] = None
-    quanto_quote_convention: Optional[Literal["product_per_underlying", "underlying_per_product"]] = None
+    fx_fixing_date_rule: Optional[str]
+    fx_fixing_source: Optional[str]
+    fx_quote_convention: Optional[Literal["product_per_underlying", "underlying_per_product"]]
+    quanto_rate: Optional[PositiveDecimalString]
+    quanto_quote_convention: Optional[Literal["product_per_underlying", "underlying_per_product"]]
 
 class FIR11CouponTerms(FIR11Node):
     day_count: Literal["ACT_360", "ACT_365F", "30_360"]
@@ -119,14 +128,14 @@ class FIR11CouponTerms(FIR11Node):
     rounding_mode: RoundingMode
 
 class FIR11AutocallRedemption(FIR11Node):
-    principal_fraction: DecimalString
+    principal_fraction: PositiveDecimalString
     unpaid_coupon_policy: Literal["pay_all", "forfeit"]
 
 class FIR11CouponMemoryDisposition(FIR11Node):
     action: Literal["pay_all", "forfeit"]
 
 class FIR11MaturityRedemption(FIR11Node):
-    above_barrier_principal_fraction: DecimalString
+    above_barrier_principal_fraction: PositiveDecimalString
     below_barrier_formula: Literal["worst_of_performance"]
     equality_treatment: Literal["protected", "unprotected"]
     coupon_memory_disposition: FIR11CouponMemoryDisposition
