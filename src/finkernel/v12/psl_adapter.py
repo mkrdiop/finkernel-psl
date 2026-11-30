@@ -91,8 +91,10 @@ def compile_psl11_to_cca(
     capital_components = [item for item in ast.payoff_components if isinstance(item, CapitalProtectionAST)]
     if len(coupon_components) != 1:
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: exactly one memory_coupon component is currently supported")
-    if len(autocall_components) > 1 or len(capital_components) > 1:
-        raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: multiple autocall/capital-protection components are not supported")
+    if len(autocall_components) > 1 or len(capital_components) != 1:
+        raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: exactly one capital-protection component and at most one autocall component are required")
+    if ast.reference.aggregation.lower() != "worst_of":
+        raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: only worst_of reference aggregation is supported")
     coupon = coupon_components[0]
     if coupon.memory.enabled:
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: coupon memory accumulation is not implemented in FK-RUNTIME/1.2")
@@ -100,8 +102,6 @@ def compile_psl11_to_cca(
         raise PSL11AdapterError("UNSUPPORTED_DAY_COUNT_CONVENTION: PSL day count must be ACT_360 or ACT_365F")
     if ast.execution.performance.fx_treatment != "local_currency":
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: FX conversion and quanto are not implemented in this runtime slice")
-    if ast.execution.coupon.unpaid_coupon_policy if hasattr(ast.execution.coupon, "unpaid_coupon_policy") else False:
-        raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: unsupported coupon settlement policy")
     if ast.execution.autocall_redemption.unpaid_coupon_policy != "forfeit":
         raise PSL11AdapterError("UNSUPPORTED_CONTRACT_FEATURE: autocall pay_all requires coupon-memory balance support")
     if ast.execution.maturity_redemption.coupon_memory_disposition.action != "forfeit":
@@ -190,6 +190,8 @@ def compile_psl11_to_cca(
         },
         "autocall": ({
             "feature_id": autocall_id,
+            "trigger_feature_id": autocall_id,
+            "redemption_feature_id": autocall_id,
             "component_id": autocall_components[0].id,
             "start_observation": autocall_components[0].start_observation,
             "condition": _condition(autocall_components[0].trigger),
