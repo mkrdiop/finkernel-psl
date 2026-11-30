@@ -47,11 +47,11 @@ New FK-RUNTIME 1.1 tests cover:
 
 CI now runs `tests/runtime/test_runtime_1_1_*.py` in the Python 3.10, 3.11 and 3.12 matrix, in addition to the existing PSL 1.0 runtime conformance, scheduler, lifecycle, trace and ledger suites.
 
-A GitHub compare against frozen baseline commit `4137f31f13655d89a722c2213227daae44f2a42b` showed 75 commits ahead, 0 behind. No existing PSL 1.0 runtime, scheduler, schema, model, canonicalization, hash, golden-vector or conformance source file appears as modified in the comparison; PSL 1.1 artifacts are separate additions. The workflow and project configuration changes belong to the previously approved versioned implementation work.
+A GitHub compare against frozen baseline commit `4137f31f13655d89a722c2213227daae44f2a42b` showed 88 commits ahead, 0 behind. No existing PSL 1.0 runtime, scheduler, schema, model, canonicalization, hash, golden-vector or conformance source file appears as modified in the comparison; PSL 1.1 artifacts are separate additions. The workflow and project configuration changes belong to the previously approved versioned implementation work.
 
 ## 5. Remaining verification / boundaries
 
-- Final CI passed on commit `6af2d55f9c9f4038f6cce574cb46600ba0e324a9` across Python 3.10, 3.11 and 3.12: [GitHub Actions run #46455013421](https://github.com/mkrdiop/finkernel-psl/actions/runs/46455013421). Earlier failed runs were diagnostic iterations; they are superseded by this green matrix.
+- Final CI passed on the documented branch head `b1133dd5195c30e916f3fa0db90e9b039672cac7` across Python 3.10, 3.11 and 3.12: [GitHub Actions run #46455172592](https://github.com/mkrdiop/finkernel-psl/actions/runs/46455172592). Earlier failed runs were diagnostic iterations; they are superseded by this green matrix.
 - Review the complete three-version matrix after the latest test additions and resolve any further failures before declaring IP-03 complete.
 - Principal obligations are immutable runtime-level records with provenance; FIR 1.1's frozen typed payment-obligation record remains specifically coupon-memory sourced. Extending FIR's typed record taxonomy would require a separately governed FIR version change and is not silently introduced here.
 - No durable external persistence adapter or actual settlement execution is introduced; callers must persist returned immutable runtime state and obligations in their authorized storage layer.
