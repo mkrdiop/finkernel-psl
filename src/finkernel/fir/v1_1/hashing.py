@@ -17,6 +17,12 @@ def compute_contract_hash(contract: Any) -> str:
     payload = _PREFIX + b"CONTRACT\x00" + canonical_contract_json(contract).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
+def compute_configuration_hash(configuration: Any) -> str:
+    if not isinstance(configuration, dict):
+        raise TypeError("FIR 1.1 configuration must be an object.")
+    payload = _PREFIX + b"CONFIGURATION\x00" + canonical_json(configuration).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
 def compute_record_hash(record: Any, domain: str) -> str:
     expected_type = _RECORD_DOMAINS.get(domain)
     if expected_type is None:
