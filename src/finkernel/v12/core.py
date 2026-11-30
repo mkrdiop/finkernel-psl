@@ -292,7 +292,7 @@ def record_hash(record: Mapping[str, Any]) -> str:
     data = canonical_bytes(payload)
     if len(data) > HARD_LIMITS["record_bytes"]:
         fail("RESOURCE_LIMIT_EXCEEDED", "C14N", "canonical_record_size_limit")
-    return hashlib.sha256(b"FIR-C14N/1.2\\x00" + data).hexdigest()
+    return hashlib.sha256(b"FIR-C14N/1.2\x00" + data).hexdigest()
 
 
 EVENT_TRANSPORT_FIELDS = frozenset({"event_hash", "transport_headers", "broker_offset",
