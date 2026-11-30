@@ -41,3 +41,26 @@ if result.success:
 ```
 
 Optional extras: `.[quant]` (numpy, scipy, QuantLib), `.[api]` (FastAPI, uvicorn).
+
+
+## FIR 1.2 additive implementation
+
+The initial exact-arithmetic and logical event-reduction kernel is isolated in `finkernel.v12`; it does not alter the frozen FIR 1.0/1.1 execution paths.
+
+```python
+from finkernel.v12 import RationalAmount, ExactRatio, accrue
+
+notional = RationalAmount("100000", "1", "USD")
+rate = ExactRatio.from_decimal("0.05")
+coupon = accrue(notional, rate, "2026-01-01", "2026-04-01", "ACT/360")
+print(coupon.to_dict())
+```
+
+The 1.2 conformance fixtures and digest manifest are stored under `tests/fixtures/fir12/`. Regenerate the manifest with:
+
+```bash
+python scripts/materialize_fir12_corpus.py
+python scripts/materialize_fir12_corpus.py --check
+```
+
+These commands materialize or check evidence artifacts; they do not execute conformance tests. See [the FIR 1.2 implementation status](docs/FIR_1.2_IMPLEMENTATION_STATUS.md) for current capabilities, remaining compiler/profile integration and authorization boundaries.
