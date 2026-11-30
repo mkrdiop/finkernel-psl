@@ -2,7 +2,7 @@ name: Finkernel CI
 
 on:
   push:
-    branches: ["main", "m1/**", "m2/**"]
+    branches: ["main", "m1/**", "m2/**", "psl-1.1/**"]
   pull_request:
     branches: ["main"]
 
@@ -32,6 +32,7 @@ jobs:
       - name: Validate versioned JSON Schemas
         run: |
           python -m json.tool schemas/psl/v1/psl.schema.json > /dev/null
+          python -m json.tool schemas/psl/v1_1/psl.schema.json > /dev/null
           python -m json.tool schemas/fir/v1/fir.schema.json > /dev/null
           python -m json.tool tests/conformance/psl_1_0_runtime_vectors.json > /dev/null
       - name: Compile Python sources
