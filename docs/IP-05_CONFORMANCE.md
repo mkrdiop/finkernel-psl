@@ -1,8 +1,8 @@
 # IP-05 — Phoenix PSL/FIR 1.1 Integrated Conformance Evidence
 
-**Status:** implementation evidence recorded; hosted CI matrix evidence pending retrieval  
+**Status:** implementation and hosted CI evidence complete; awaiting explicit Project Owner acceptance  
 **Branch:** `psl-1.1/ip-05-phoenix-fixture`  
-**Baseline:** IP-04 accepted; branch is 3 commits ahead and 0 behind `3dc7bb34a0ac0592b82717436a7f708845f18bb4`  
+**Baseline:** IP-04 accepted; final branch head `7b317c2f0540c54e92666691efd19040c457b87c`; 5 commits ahead and 0 behind `3dc7bb34a0ac0592b82717436a7f708845f18bb4`  
 **Scope:** integrated Phoenix reference scenarios for PSL 1.1 / FIR 1.1 / FK-RUNTIME 1.1
 
 ## 1. Scope and boundaries
@@ -27,31 +27,59 @@ The suite also checks provenance links from generated financial records to sourc
 ## 3. Repository and branch evidence
 
 - Branch exists: `psl-1.1/ip-05-phoenix-fixture`.
-- Compare against IP-04 acceptance commit `3dc7bb34a0ac0592b82717436a7f708845f18bb4`: 3 commits ahead, 0 behind.
-- The only file reported by that compare is the new integrated test module `tests/runtime/test_runtime_1_1_phoenix_reference.py` (222 additions, no deletions).
+- Compare against IP-04 acceptance commit `3dc7bb34a0ac0592b82717436a7f708845f18bb4`: 5 commits ahead, 0 behind.
+- The compare reports two added paths: `tests/runtime/test_runtime_1_1_phoenix_reference.py` (224 additions, no deletions) and this dossier (57 additions, no deletions). No baseline files are changed in this IP-05 delta.
 - CI workflow: `.github/workflows/ci.yml`.
 - The workflow runs the FK-RUNTIME 1.1 suite using `pytest -q tests/runtime/test_runtime_1_1_*.py` on Python 3.10, 3.11, and 3.12.
 
-## 4. Hosted CI evidence — pending
+## 4. Hosted CI evidence — definitive
 
-The GitHub Actions run IDs and per-version job conclusions for the IP-05 branch were not available from the evidence retrieval performed for this dossier. The combined commit-status lookup using the branch ref returned no statuses. Therefore:
+### Initial run and diagnosis
 
-| Python | Hosted run ID | Conclusion |
-|---|---:|---|
-| 3.10 | Not retrieved | Not verified |
-| 3.11 | Not retrieved | Not verified |
-| 3.12 | Not retrieved | Not verified |
+- Initial IP-05 run: [GitHub Actions #317](https://github.com/mkrdiop/finkernel-psl/actions/runs/46478249037).
+- Commit: `d260a7f95ea1893ed6e8bcf49850a325abd2222c`.
+- All three Python jobs failed in the integrated runtime test step, with 39 tests passed and 2 failed per matrix.
+- Both failures were representation assertions: expected `55000.00` / `100000.00`, actual canonical decimal strings `55000` / `100000`.
+- The FIR 1.1 decimal-string profile canonicalizes insignificant trailing zeroes; settlement precision is carried separately. The implementation's amounts and precision metadata were consistent with that contract. The incorrect expectations were corrected in the test; no runtime calculation, rounding rule, or FIR schema was changed.
 
-No CI failure has been established from the retrieved evidence; equally, no successful matrix result can be claimed. This dossier intentionally does not infer success from workflow configuration.
+### Corrective commit and successful rerun
 
-## 5. Required closure evidence
+- Corrective commit: `7b317c2f0540c54e92666691efd19040c457b87c`.
+- Change: assert canonical settlement amount strings (`55000`, `100000`) and independently assert `precision == 2`.
+- Definitive run: [GitHub Actions #318](https://github.com/mkrdiop/finkernel-psl/actions/runs/46482624861).
+- Workflow: `Finkernel CI`; event: `push`; branch: `psl-1.1/ip-05-phoenix-fixture`.
+- Run ID: `46482624861`; final conclusion: `success`.
+- Run started: `2026-11-30T18:17:16Z`; completed: `2026-11-30T18:17:55Z`.
+- Verified head SHA equals the corrective commit above.
 
-Before IP-05 can be considered technically verified, attach:
-1. The exact GitHub Actions workflow run URL and run ID for the branch head.
-2. The three matrix job IDs and terminal conclusions for Python 3.10, 3.11, and 3.12.
-3. If any job fails, the failing step/log evidence, corrective commit(s), and a successful rerun for the affected version(s).
-4. Confirmation that the final verified run corresponds to the final IP-05 branch head.
+| Python | Job ID | Conclusion | FK-RUNTIME 1.1 integrated suite |
+|---|---:|---|---:|
+| 3.10 | `142073702883` | **success** | 41 passed |
+| 3.11 | `142073702227` | **success** | 41 passed |
+| 3.12 | `142073702698` | **success** | 41 passed |
+
+All three jobs also passed schema validation, Python compilation, M1 compiler/schema/golden/property tests, FIR 1.1 model/canonicalization tests, PSL 1.0 and PSL/FIR 1.1 conformance plus baseline-isolation gates, production SFI-12 scheduler tests, and production SFI-13 lifecycle/trace/ledger tests.
+
+Additional per-job test summaries from the hosted logs:
+- M1 compiler/schema/golden/property: 139 passed.
+- FIR 1.1 data model/canonicalization: 18 passed.
+- PSL 1.0 and PSL/FIR 1.1 conformance/baseline isolation: 48 passed, 70 subtests passed.
+- SFI-12 scheduler: 33 passed.
+- SFI-13 lifecycle/trace/ledger: 23 passed.
+- FK-RUNTIME 1.1 calendar/event/lifecycle/replay: 41 passed.
+
+## 5. Verification conclusion and remaining boundary
+
+The IP-05 integrated Phoenix suite and the full CI matrix are verified on the final branch head. The earlier #317 failure is closed by the test-only correction and successful #318 rerun. The evidence supports technical completion of the IP-05 work package; it does **not** constitute formal Project Owner acceptance of IP-05.
+
+Evidence checklist:
+1. Exact workflow run URL, run ID, branch and final commit SHA recorded.
+2. Python 3.10, 3.11 and 3.12 job IDs and terminal conclusions recorded.
+3. Initial failure, root cause, corrective commit and successful rerun recorded.
+4. Final verified run head SHA matches the final IP-05 corrective commit.
+5. Baseline compare confirms 5 commits ahead, 0 behind IP-04 acceptance commit; the IP-05 delta adds only the integrated test module and this evidence dossier.
+6. PSL/FIR 1.0 protected assets remain outside the IP-05 change delta.
 
 ## 6. Acceptance boundary
 
-IP-05 remains **pending CI evidence**. This is not a rejection of IP-04, which remains accepted. M2 remains open and M3 inactive. No PR, merge, deployment, migration, runtime transition, or baseline promotion has been performed or authorized by this dossier.
+IP-05 has complete technical evidence and awaits explicit Project Owner acceptance. IP-04 remains accepted. M2 remains open and M3 inactive. No PR, merge, deployment, migration, runtime transition, or baseline promotion has been performed or authorized by this dossier.
