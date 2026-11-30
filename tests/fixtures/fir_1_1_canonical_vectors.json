@@ -1,0 +1,62 @@
+{
+  "profile": "FIR-C14N/1.1",
+  "hash_algorithm": "SHA-256",
+  "encoding": "UTF-8",
+  "canonical_json_profile": "Compact JSON; recursively sorted object keys; UTF-8; no insignificant whitespace",
+  "contract": {
+    "fixture": "fir_1_1_phoenix.json",
+    "hash_domain": "FINKERNEL\\0FIR/1.1\\0CONTRACT\\0",
+    "canonical_json": "{\"components\":[{\"id\":\"coupon\",\"kind\":\"MEMORY_COUPON\",\"params\":{\"annual_rate\":\"0.1\",\"condition\":{\"operator\":\"GTE\",\"reference\":\"worst_of_performance\",\"threshold\":\"0.7\"},\"memory\":{\"enabled\":true,\"unpaid_coupon\":\"accumulate\"}}},{\"id\":\"autocall\",\"kind\":\"AUTOCALL\",\"params\":{\"start_observation\":2,\"terminate_product\":true,\"trigger\":{\"operator\":\"GTE\",\"reference\":\"worst_of_performance\",\"threshold\":\"1\"}}},{\"id\":\"capital_redemption\",\"kind\":\"CONDITIONAL_CAPITAL_PROTECTION\",\"params\":{\"barrier_level\":\"0.6\",\"observation\":\"maturity\"}}],\"execution_terms\":{\"autocall_redemption\":{\"principal_fraction\":\"1\",\"unpaid_coupon_policy\":\"pay_all\"},\"coupon\":{\"accrual_end_rule\":\"observation_date\",\"accrual_start_rule\":\"inception_date_for_first_period_then_previous_observation\",\"day_count\":\"ACT_365F\",\"payment_date_rule\":\"observation_date\",\"rounding_mode\":\"half_even\",\"settlement_currency\":\"EUR\",\"settlement_precision\":2,\"stub_rule\":\"short_first\"},\"maturity_redemption\":{\"above_barrier_principal_fraction\":\"1\",\"below_barrier_formula\":\"worst_of_performance\",\"coupon_memory_disposition\":{\"action\":\"pay_all\"},\"equality_treatment\":\"protected\"},\"performance\":{\"formula\":\"price_over_initial\",\"fx_fixing_date_rule\":null,\"fx_fixing_source\":null,\"fx_quote_convention\":null,\"fx_treatment\":\"local_currency\",\"initial_fixing_date\":\"2027-01-14\",\"initial_fixing_source\":\"initial_fixing_official_close\",\"price_field\":\"official_close\",\"quanto_quote_convention\":null,\"quanto_rate\":null},\"same_date_priority\":[\"coupon\",\"autocall\",\"capital_redemption\"],\"settlement_business_day_convention\":\"modified_following\",\"settlement_calendar\":\"TARGET\"},\"fir_version\":\"1.1\",\"observation_schedule\":{\"business_day_convention\":\"modified_following\",\"calendar\":\"TARGET\",\"first_observation\":\"2027-04-15\",\"frequency\":\"quarterly\"},\"product\":{\"category\":\"structured_product\",\"currency\":\"EUR\",\"id\":\"FK-PHOENIX-001\",\"name\":\"Phoenix Autocallable Worst-of\",\"subtype\":\"phoenix_autocallable\"},\"reference\":{\"aggregation\":\"WORST_OF\",\"underlyings\":[\"NKY\",\"SPX\",\"SX5E\"]},\"terms\":{\"inception_date\":\"2027-01-15\",\"maturity_date\":\"2032-01-15\",\"notional\":{\"amount\":\"100000\",\"currency\":\"EUR\"},\"settlement\":{\"currency\":\"EUR\",\"payment_lag\":3,\"payment_lag_unit\":\"business_days\"}},\"underlyings\":[{\"currency\":\"JPY\",\"id\":\"NKY\",\"market_identifier\":{\"scheme\":\"INDEX\",\"value\":\"NKY\"},\"name\":\"Nikkei 225\",\"type\":\"equity_index\"},{\"currency\":\"USD\",\"id\":\"SPX\",\"market_identifier\":{\"scheme\":\"INDEX\",\"value\":\"SPX\"},\"name\":\"S&P 500\",\"type\":\"equity_index\"},{\"currency\":\"EUR\",\"id\":\"SX5E\",\"market_identifier\":{\"scheme\":\"ISIN\",\"value\":\"EU0009658145\"},\"name\":\"EURO STOXX 50\",\"type\":\"equity_index\"}]}",
+    "sha256": "9f5e810d82d3e8628e20e3115f057dad896dc6fff43e39333106a3b69c9afa01"
+  },
+  "lifecycle_records": [
+    {
+      "record_type": "coupon_memory_balance",
+      "hash_domain": "FINKERNEL\\0FIR/1.1\\0COUPON_MEMORY_BALANCE\\0",
+      "canonical_json": "{\"as_of\":\"2027-04-15T12:00:00Z\",\"balance_id\":\"00000000-0000-4000-8000-000000000010\",\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"currency\":\"EUR\",\"exact_amount\":\"100.125\",\"product_id\":\"FK-PHOENIX-001\",\"provenance\":{\"canonicalization_profile\":\"FIR-C14N/1.1\",\"conformance_profile\":\"FK-CONFORMANCE/1.1\",\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"event_schema_version\":\"FK-EVENT/1.1\",\"fir_version\":\"1.1\",\"psl_version\":\"1.1\",\"record_id\":\"00000000-0000-4000-8000-000000000010\",\"recorded_at\":\"2027-04-15T12:00:00Z\",\"runtime_contract_version\":\"FK-RUNTIME/1.1\",\"source_event_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source_event_id\":\"evt-001\"},\"record_type\":\"coupon_memory_balance\",\"source_event_ids\":[\"evt-001\",\"evt-002\"]}",
+      "sha256": "c33ab77a045db122418b5afc11bcd52e4ed5fcbd60029dd7471635be46caf451"
+    },
+    {
+      "record_type": "payment_obligation",
+      "hash_domain": "FINKERNEL\\0FIR/1.1\\0PAYMENT_OBLIGATION\\0",
+      "canonical_json": "{\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"created_at\":\"2027-04-15T12:00:00Z\",\"due_date\":\"2027-04-20\",\"exact_amount\":\"100.125\",\"obligation_id\":\"00000000-0000-4000-8000-000000000011\",\"product_id\":\"FK-PHOENIX-001\",\"provenance\":{\"canonicalization_profile\":\"FIR-C14N/1.1\",\"conformance_profile\":\"FK-CONFORMANCE/1.1\",\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"event_schema_version\":\"FK-EVENT/1.1\",\"fir_version\":\"1.1\",\"psl_version\":\"1.1\",\"record_id\":\"00000000-0000-4000-8000-000000000011\",\"recorded_at\":\"2027-04-15T12:00:00Z\",\"runtime_contract_version\":\"FK-RUNTIME/1.1\",\"source_event_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source_event_id\":\"evt-001\"},\"record_type\":\"payment_obligation\",\"rounding_difference\":\"-0.005\",\"rounding_mode\":\"toward_zero\",\"settlement_amount\":\"100.12\",\"settlement_currency\":\"EUR\",\"settlement_precision\":2,\"source_memory_balance_ids\":[\"00000000-0000-4000-8000-000000000010\"]}",
+      "sha256": "6a2856fe038c50fc7da9e3412ef7c605f02acc948eea3186e8f29e05ddcdff4a"
+    },
+    {
+      "record_type": "settlement_evidence",
+      "hash_domain": "FINKERNEL\\0FIR/1.1\\0SETTLEMENT_EVIDENCE\\0",
+      "canonical_json": "{\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"currency\":\"EUR\",\"obligation_id\":\"00000000-0000-4000-8000-000000000011\",\"product_id\":\"FK-PHOENIX-001\",\"provenance\":{\"canonicalization_profile\":\"FIR-C14N/1.1\",\"conformance_profile\":\"FK-CONFORMANCE/1.1\",\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"event_schema_version\":\"FK-EVENT/1.1\",\"fir_version\":\"1.1\",\"psl_version\":\"1.1\",\"record_id\":\"00000000-0000-4000-8000-000000000012\",\"recorded_at\":\"2027-04-15T12:00:00Z\",\"runtime_contract_version\":\"FK-RUNTIME/1.1\",\"source_event_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source_event_id\":\"evt-001\"},\"record_type\":\"settlement_evidence\",\"settled_amount\":\"100.12\",\"settlement_date\":\"2027-04-20\",\"settlement_id\":\"00000000-0000-4000-8000-000000000012\",\"settlement_reference\":\"BANK-REF-1\"}",
+      "sha256": "013193572a530a1031a2052720df110475ee28f7009cc8d280af5ec2b7908db2"
+    },
+    {
+      "record_type": "maturity_disposition_evidence",
+      "hash_domain": "FINKERNEL\\0FIR/1.1\\0MATURITY_DISPOSITION_EVIDENCE\\0",
+      "canonical_json": "{\"action\":\"pay_all\",\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"currency\":\"EUR\",\"disposition_id\":\"00000000-0000-4000-8000-000000000013\",\"eligible_coupon_memory_amount\":\"100.125\",\"forfeited_amount\":\"0\",\"maturity_date\":\"2032-01-15\",\"payment_obligation_ids\":[\"00000000-0000-4000-8000-000000000011\"],\"product_id\":\"FK-PHOENIX-001\",\"provenance\":{\"canonicalization_profile\":\"FIR-C14N/1.1\",\"conformance_profile\":\"FK-CONFORMANCE/1.1\",\"contract_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"event_schema_version\":\"FK-EVENT/1.1\",\"fir_version\":\"1.1\",\"psl_version\":\"1.1\",\"record_id\":\"00000000-0000-4000-8000-000000000013\",\"recorded_at\":\"2027-04-15T12:00:00Z\",\"runtime_contract_version\":\"FK-RUNTIME/1.1\",\"source_event_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"source_event_id\":\"evt-001\"},\"record_type\":\"maturity_disposition_evidence\"}",
+      "sha256": "eb64c74eafb218dd1b12e5432a1e671b5e0b82f80497af20115d6ad009fa8f5d"
+    }
+  ],
+  "canonicalization_cases": [
+    {
+      "name": "decimal-trailing-zeroes",
+      "input": "100000.00",
+      "canonical": "100000"
+    },
+    {
+      "name": "decimal-negative-zero",
+      "input": "-0.0",
+      "canonical": "0"
+    },
+    {
+      "name": "explicit-null",
+      "canonical_json": "{\"optional\":null}"
+    },
+    {
+      "name": "omitted-property",
+      "canonical_json": "{}"
+    },
+    {
+      "name": "unordered-source-event-identifiers",
+      "canonical_json": "[\"evt-001\",\"evt-002\"]"
+    }
+  ]
+}
