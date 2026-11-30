@@ -290,8 +290,13 @@ def record_hash(record: Mapping[str, Any]) -> str:
     return domain_hash("FIR-C14N/1.2", record, "record_hash")
 
 
+EVENT_TRANSPORT_FIELDS = frozenset({"event_hash", "transport_headers", "broker_offset",
+                                    "delivery_counter", "arrival_timestamp"})
+
+
 def event_hash(event: Mapping[str, Any]) -> str:
-    return domain_hash("FK-EVENT/1.2", event, "event_hash")
+    payload = {key: value for key, value in event.items() if key not in EVENT_TRANSPORT_FIELDS}
+    return hashlib.sha256(b"FK-EVENT/1.2\\x00" + canonical_bytes(payload)).hexdigest()
 
 
 def profile_hash(profile: Mapping[str, Any]) -> str:
@@ -321,8 +326,8 @@ PAYLOAD_REQUIRED = {
 
 
 def _utc_timestamp(value: Any, field: str) -> datetime:
-    if not isinstance(value, str):
-        fail("INVALID_EVENT_SCHEMA", "EVENT", "timestamp_required", field)
+    if not isinstance(value, str) or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", value):
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "timestamp_must_be_utc_seconds", field)
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
@@ -334,8 +339,12 @@ def _utc_timestamp(value: Any, field: str) -> datetime:
 
 def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_hash: str) -> str:
     missing = EVENT_REQUIRED - set(event)
+    allowed = EVENT_REQUIRED | {"contract_observation_sequence", "same_observation_group"} | EVENT_TRANSPORT_FIELDS
+    unknown = set(event) - allowed
     if missing:
         fail("INVALID_EVENT_SCHEMA", "EVENT", "missing_event_fields", fields=sorted(missing))
+    if unknown:
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "unknown_event_fields", fields=sorted(unknown))
     if event["event_type"] not in PAYLOAD_REQUIRED:
         fail("UNKNOWN_EVENT_TYPE", "EVENT", "unknown_event_family")
     if event["event_schema_version"] != "1.2":
@@ -375,10 +384,50 @@ def validate_event(event: Mapping[str, Any], profile_id: str, pinned_profile_has
         kind = payload.get("value_kind")
         if kind not in {"PRICE", "LEVEL", "RATIO", "MONETARY"}:
             fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_observation_value_kind")
-        if kind == "MONETARY" and not payload.get("currency"):
-            fail("INVALID_EVENT_SCHEMA", "EVENT", "monetary_observation_requires_currency")
-        if kind != "MONETARY" and "currency" in payload:
+        if not re.fullmatch(r"[0-9a-f]{64}", str(payload.get("source_hash", ""))):
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_observation_source_hash")
+        if kind == "MONETARY":
+            if not payload.get("currency") or not isinstance(payload.get("exact_value"), Mapping):
+                fail("INVALID_EVENT_SCHEMA", "EVENT", "monetary_observation_requires_rational_and_currency")
+            observed = RationalAmount.from_mapping(payload["exact_value"])
+            if observed.currency != payload["currency"]:
+                fail("CURRENCY_MISMATCH", "EVENT", "observation_currency_mismatch")
+        elif "currency" in payload:
             fail("INVALID_EVENT_SCHEMA", "EVENT", "non_monetary_observation_must_not_have_currency")
+        elif kind == "RATIO":
+            exact = payload.get("exact_value")
+            if not isinstance(exact, Mapping) or set(exact) != {"numerator", "denominator"}:
+                fail("INVALID_EVENT_SCHEMA", "EVENT", "ratio_observation_requires_rational_pair")
+            ExactRatio(str(exact["numerator"]), str(exact["denominator"]))
+        elif not isinstance(payload.get("exact_value"), str):
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "market_observation_requires_decimal_string")
+    if event["event_type"] == "COUPON_EVALUATION_INPUT":
+        if payload["day_count_convention"] not in {"ACT/360", "ACT/365F"}:
+            fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "EVENT", "unsupported_coupon_day_count")
+        try:
+            start, end = date.fromisoformat(payload["accrual_start"]), date.fromisoformat(payload["accrual_end"])
+        except (TypeError, ValueError):
+            fail("INVALID_EFFECTIVE_DATE", "EVENT", "invalid_coupon_accrual_dates")
+        if end < start:
+            fail("INVALID_EFFECTIVE_DATE", "EVENT", "negative_coupon_accrual_interval")
+    if event["event_type"] == "COUPON_EVALUATION_RESULT":
+        if not isinstance(payload.get("eligible"), bool):
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "coupon_eligibility_must_be_boolean")
+        if payload["eligible"]:
+            amount = RationalAmount.from_mapping(payload["exact_coupon_amount"])
+            if amount.currency != payload["currency"]:
+                fail("CURRENCY_MISMATCH", "EVENT", "coupon_currency_mismatch")
+        elif "exact_coupon_amount" in payload:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "ineligible_coupon_must_not_have_amount")
+    if event["event_type"] == "AUTOCALL_EVALUATION_RESULT":
+        if not isinstance(payload.get("triggered"), bool):
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "autocall_trigger_must_be_boolean")
+        if payload["triggered"]:
+            RationalAmount.from_mapping(payload["exact_redemption_amount"])
+        elif "exact_redemption_amount" in payload:
+            fail("INVALID_EVENT_SCHEMA", "EVENT", "untriggered_autocall_must_not_have_amount")
+    if event["event_type"] == "CORRECTION" and payload.get("action") not in {"SUPERSEDE", "REVERSE"}:
+        fail("INVALID_EVENT_SCHEMA", "EVENT", "invalid_correction_action")
     if len(canonical_bytes({k: v for k, v in event.items() if k != "event_hash"})) > HARD_LIMITS["event_bytes"]:
         fail("RESOURCE_LIMIT_EXCEEDED", "EVENT", "event_envelope_limit")
     if len(canonical_bytes(payload)) > HARD_LIMITS["event_payload_bytes"]:
@@ -501,6 +550,14 @@ def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
     if kind == "RefundObligation" and (not refund_reason or not original_obligation_ref):
         fail("INVALID_OBLIGATION_AMOUNT", "FIR", "refund_fields_required")
     precision = profile["settlement_precision"]
+    currency_entry = profile["currency_registry"].get(exact_amount.currency)
+    if currency_entry is None:
+        fail("UNSUPPORTED_CURRENCY", "PROFILE", "obligation_currency_not_in_registry")
+    minor_units = currency_entry.get("minor_unit_precision") if isinstance(currency_entry, Mapping) else currency_entry
+    if not isinstance(minor_units, int) or isinstance(minor_units, bool):
+        fail("INVALID_PROFILE", "PROFILE", "currency_minor_unit_precision_invalid")
+    if precision != minor_units and not profile.get("settlement_profile_id"):
+        fail("INVALID_PROFILE", "PROFILE", "nonstandard_precision_requires_named_settlement_profile")
     mode = profile["rounding_mode"]
     if mode not in profile["rounding_modes"]:
         fail("UNSUPPORTED_ROUNDING_MODE", "PROFILE", "rounding_mode_not_allowed")
@@ -551,8 +608,12 @@ class CompiledContractArtifact:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_hash_verification_failed")
         if self.value["calendar_id"] != profile["calendar_id"] or self.value["calendar_version"] != profile["calendar_version"]:
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_calendar_mismatch")
-        if self.value["compiled_contract_hash"] != profile["cca_hash"]:
-            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_profile_hash_mismatch")
+        if self.value["compiled_contract_hash"] != profile["cca_hash"] or self.value["compiled_contract_id"] != profile["cca_id"]:
+            fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_profile_binding_mismatch")
+        notional = RationalAmount.from_mapping(self.value["exact_notional"])
+        if notional.currency != self.value["currency"]:
+            fail("CURRENCY_MISMATCH", "RUNTIME", "cca_notional_currency_mismatch")
+        ExactRatio.from_decimal(self.value["exact_rate"])
         if self.value["currency"] not in profile.get("currency_registry", {}):
             fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
         if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"}:
