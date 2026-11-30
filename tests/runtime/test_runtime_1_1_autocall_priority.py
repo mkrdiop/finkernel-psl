@@ -17,7 +17,7 @@ def contract_with(*, priority=("coupon", "autocall", "capital_redemption"),
     raw["components"][0]["params"]["condition"]["threshold"] = "1.1"
     raw["execution_terms"]["same_date_priority"] = list(priority)
     raw["execution_terms"]["autocall_redemption"]["unpaid_coupon_policy"] = autocall_coupon_policy
-    return FIR11Contract.model_validate(raw)
+    return FIR11Contract.model_validate_json(json.dumps(raw))
 
 
 def calendar():
