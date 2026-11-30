@@ -287,7 +287,12 @@ def domain_hash(domain: str, value: Any, excluded_field: str | None = None) -> s
 
 
 def record_hash(record: Mapping[str, Any]) -> str:
-    return domain_hash("FIR-C14N/1.2", record, "record_hash")
+    payload = dict(record)
+    payload.pop("record_hash", None)
+    data = canonical_bytes(payload)
+    if len(data) > HARD_LIMITS["record_bytes"]:
+        fail("RESOURCE_LIMIT_EXCEEDED", "C14N", "canonical_record_size_limit")
+    return hashlib.sha256(b"FIR-C14N/1.2\\x00" + data).hexdigest()
 
 
 EVENT_TRANSPORT_FIELDS = frozenset({"event_hash", "transport_headers", "broker_offset",
@@ -503,7 +508,7 @@ def order_events(events: Sequence[Mapping[str, Any]], profile_id: str,
 
 
 def validate_profile(profile: Mapping[str, Any]) -> str:
-    required = {"profile_id", "profile_schema_version", "SET", "currency_registry_id",
+    required = {"profile_id", "profile_schema_version", "SET", "day_count_conventions", "currency_registry_id",
                 "currency_registry_hash", "currency_registry", "calendar_id", "calendar_version",
                 "calendar_hash", "ordering_policy_id", "ordering_policy_hash", "cca_id", "cca_hash",
                 "supported_feature_ids", "settlement_precision", "rounding_mode", "rounding_modes",
@@ -524,8 +529,16 @@ def validate_profile(profile: Mapping[str, Any]) -> str:
         fail("INVALID_PROFILE", "PROFILE", "resource_limits_must_be_mapping")
     _utc_timestamp(profile["effective_from"], "effective_from")
     _utc_timestamp(profile["effective_until"], "effective_until")
-    if not 0 <= profile["settlement_precision"] <= 9:
-        fail("INVALID_PROFILE", "PROFILE", "profile_precision_invalid")
+    precision_policy = profile["settlement_precision"]
+    if isinstance(precision_policy, int) and not isinstance(precision_policy, bool):
+        if not 0 <= precision_policy <= 9:
+            fail("INVALID_PROFILE", "PROFILE", "profile_precision_invalid")
+    elif isinstance(precision_policy, Mapping):
+        if not precision_policy or any(not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 9
+                                       for value in precision_policy.values()):
+            fail("INVALID_PROFILE", "PROFILE", "profile_precision_policy_invalid")
+    else:
+        fail("INVALID_PROFILE", "PROFILE", "profile_precision_policy_invalid")
     if not set(profile["rounding_modes"]) <= {"half_even", "half_up", "toward_zero"}:
         fail("INVALID_PROFILE", "PROFILE", "profile_rounding_mode_invalid")
     if profile["rounding_mode"] not in profile["rounding_modes"]:
@@ -566,7 +579,10 @@ def make_obligation(kind: str, exact_amount: RationalAmount, *, record_id: str,
         fail("PROVENANCE_INCOMPLETE", "PROVENANCE", "obligation_requires_source_event_refs")
     if kind == "RefundObligation" and (not refund_reason or not original_obligation_ref):
         fail("INVALID_OBLIGATION_AMOUNT", "FIR", "refund_fields_required")
-    precision = profile["settlement_precision"]
+    precision_policy = profile["settlement_precision"]
+    precision = precision_policy.get(exact_amount.currency) if isinstance(precision_policy, Mapping) else precision_policy
+    if precision is None:
+        fail("INVALID_PROFILE", "PROFILE", "currency_precision_not_declared")
     currency_entry = profile["currency_registry"].get(exact_amount.currency)
     if currency_entry is None:
         fail("UNSUPPORTED_CURRENCY", "PROFILE", "obligation_currency_not_in_registry")
@@ -633,7 +649,7 @@ class CompiledContractArtifact:
         ExactRatio.from_decimal(self.value["exact_rate"])
         if self.value["currency"] not in profile.get("currency_registry", {}):
             fail("UNSUPPORTED_CURRENCY", "PROFILE", "cca_currency_not_in_registry")
-        if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"}:
+        if self.value["day_count_convention"] not in {"ACT/360", "ACT/365F"} or self.value["day_count_convention"] not in profile.get("day_count_conventions", ()):
             fail("UNSUPPORTED_DAY_COUNT_CONVENTION", "FIR", "cca_day_count_unsupported")
         unsupported = set(self.value["stable_feature_ids"]) - set(profile.get("supported_feature_ids", ()))
         if unsupported:
