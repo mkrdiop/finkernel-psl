@@ -660,8 +660,8 @@ class CompiledContractArtifact:
         required = {"cca_schema_version", "source_language_version", "source_contract_id",
                     "source_contract_hash", "compiler_name", "compiler_version", "compiler_build",
                     "compiled_contract_id", "compiled_contract_hash", "stable_feature_ids", "SET",
-                    "calendar_id", "calendar_version", "currency", "exact_notional",
-                    "exact_rate", "day_count_convention", "contractual_dates", "normalized_rules"}
+                    "calendar_id", "calendar_version", "currency", "exact_notional", "exact_notional_source",
+                    "exact_rate", "exact_rate_source", "day_count_convention", "contractual_dates", "normalized_rules"}
         if required - set(self.value):
             fail("INVALID_COMPILED_CONTRACT", "RUNTIME", "cca_fields_missing")
         if self.value["source_language_version"] != "PSL/1.1" or self.value["cca_schema_version"] != "1.2" or tuple(self.value["SET"]) != SET:
