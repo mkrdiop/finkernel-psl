@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
+import re
 from typing import Any
 from .errors import FIR12Error
 from .hashing import PROFILE_DOMAIN, domain_hash
@@ -19,8 +20,11 @@ class CurrencyRegistrySnapshot:
     def computed_hash(self)->str:return domain_hash("FK-CURRENCY-REGISTRY/1.2",self.body())
     def sealed(self)->"CurrencyRegistrySnapshot":return replace(self,content_hash=self.computed_hash())
     def verify(self)->None:
-        if not self.currencies or any(not isinstance(p,int) or isinstance(p,bool) or not 0<=p<=9 for p in self.currencies.values()):
-            raise FIR12Error("INVALID_CURRENCY_REGISTRY","PROFILE","currency precision must be an integer from 0 through 9")
+        if not self.registry_id or not self.version or not self.source_authority:
+            raise FIR12Error("INVALID_CURRENCY_REGISTRY","PROFILE","registry identity and source authority are required")
+        date.fromisoformat(self.publication_date);date.fromisoformat(self.effective_date)
+        if not self.currencies or any(not re.fullmatch(r"[A-Z]{3}",ccy) or not isinstance(p,int) or isinstance(p,bool) or not 0<=p<=9 for ccy,p in self.currencies.items()):
+            raise FIR12Error("INVALID_CURRENCY_REGISTRY","PROFILE","currency codes must be ISO alpha-3 and precision an integer from 0 through 9")
         if not self.content_hash or self.computed_hash()!=self.content_hash:raise FIR12Error("CURRENCY_REGISTRY_HASH_MISMATCH","PROFILE","currency registry snapshot hash mismatch")
     def precision_for(self,currency:str)->int:
         self.verify()
@@ -37,6 +41,9 @@ class CalendarSnapshot:
     def computed_hash(self)->str:return domain_hash("FK-CALENDAR/1.2",self.body())
     def sealed(self)->"CalendarSnapshot":return replace(self,content_hash=self.computed_hash())
     def verify(self)->None:
+        if not self.calendar_id or not self.version or not self.timezone or not self.source_authority:
+            raise FIR12Error("INVALID_CALENDAR_SNAPSHOT","PROFILE","calendar identity, timezone and source authority are required")
+        date.fromisoformat(self.publication_date)
         if len(set(self.weekend_days))!=len(self.weekend_days) or any(day not in range(7) for day in self.weekend_days):
             raise FIR12Error("INVALID_CALENDAR_SNAPSHOT","PROFILE","weekend days must be unique weekday indices 0..6")
         for item in (*self.holidays,*self.exceptional_working_days):date.fromisoformat(item)
@@ -80,8 +87,12 @@ class ExecutionProfile:
         for key,value in self.resource_limits.items():
             if not isinstance(value,int) or isinstance(value,bool) or value<=0 or value>HARD_LIMITS[key]:
                 raise FIR12Error("INVALID_PROFILE","PROFILE","profile resource limit exceeds normative hard limit",{"limit":key})
-        if not set(self.day_count_conventions).issubset({"ACT/360","ACT/365F"}):raise FIR12Error("INVALID_PROFILE","PROFILE","unsupported day-count convention")
-        if not set(self.rounding_modes).issubset({"half_even","half_up","toward_zero"}):raise FIR12Error("INVALID_PROFILE","PROFILE","unsupported rounding mode")
+        if not self.day_count_conventions or not set(self.day_count_conventions).issubset({"ACT/360","ACT/365F"}):
+            raise FIR12Error("INVALID_PROFILE","PROFILE","profile must enable at least one supported day-count convention")
+        if not self.rounding_modes or not set(self.rounding_modes).issubset({"half_even","half_up","toward_zero"}):
+            raise FIR12Error("INVALID_PROFILE","PROFILE","profile must enable at least one supported rounding mode")
+        if not self.profile_id or not self.issuer or not self.approval_reference or not self.settlement_precision:
+            raise FIR12Error("INVALID_PROFILE","PROFILE","profile identity, issuer, approval reference and precision map are required")
         if _utc(self.effective_from)>=_utc(self.effective_until):raise FIR12Error("INVALID_PROFILE","PROFILE","profile interval must be non-empty and half-open")
         for ccy,precision in self.settlement_precision.items():
             registry_precision=registry.precision_for(ccy)
@@ -94,8 +105,14 @@ class ExecutionProfile:
                     raise FIR12Error("INVALID_PROFILE","PROFILE","non-registry settlement precision requires a named versioned exception profile",{"currency":ccy})
                 if not exception["exception_profile_id"] or not exception["version"] or not exception["reason"] or not exception["approval_reference"]:
                     raise FIR12Error("INVALID_PROFILE","PROFILE","settlement exception metadata is incomplete")
-                if _utc(exception["effective_from"])>=_utc(exception["effective_until"]):
-                    raise FIR12Error("INVALID_PROFILE","PROFILE","settlement exception interval is empty")
+                exception_from,exception_until=_utc(exception["effective_from"]),_utc(exception["effective_until"])
+                if exception_from>=exception_until or exception_from<_utc(self.effective_from) or exception_until>_utc(self.effective_until):
+                    raise FIR12Error("INVALID_PROFILE","PROFILE","settlement exception interval must be contained in profile interval")
+        for ccy,exception in self.settlement_exceptions.items():
+            if ccy not in self.settlement_precision or not isinstance(exception,dict):
+                raise FIR12Error("INVALID_PROFILE","PROFILE","settlement exception must target a declared profile currency")
+            if exception.get("precision")==registry.precision_for(ccy):
+                raise FIR12Error("INVALID_PROFILE","PROFILE","redundant settlement exception is not permitted")
     def assert_effective(self,instant:str,revocation:"ProfileRevocation|None"=None)->None:
         point=_utc(instant)
         if not (_utc(self.effective_from)<=point<_utc(self.effective_until)):raise FIR12Error("PROFILE_EXPIRED","PROFILE","profile is not effective at requested instant")
