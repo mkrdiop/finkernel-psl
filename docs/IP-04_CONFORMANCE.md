@@ -1,16 +1,20 @@
 # IP-04 — PSL 1.1 / FIR 1.1 Conformance & Non-Regression Dossier
 
-**Status:** IP-04 branch-specific hosted CI matrix verified successfully on Python 3.10, 3.11 and 3.12; evidence recorded below. Pending formal Project Owner acceptance.  
-**Branch:** `psl-1.1/ip-04-conformance`  
-**Parent runtime baseline:** `psl-1.1/ip-03-runtime` at `0fd948c465f97f75b08dc82d6aa9af98ecf4510c`  
-**Frozen PSL 1.0 / FIR 1.0 baseline:** `4137f31f13655d89a722c2213227daae44f2a42b`  
+**Status:** ACCEPTED by the Project Owner on 2026-11-30. IP-04 technical conformance and non-regression evidence is complete; acceptance is recorded below.
+**Branch:** `psl-1.1/ip-04-conformance`
+**Parent runtime baseline:** `psl-1.1/ip-03-runtime` at `0fd948c465f97f75b08dc82d6aa9af98ecf4510c`
+**Frozen PSL 1.0 / FIR 1.0 baseline:** `4137f31f13655d89a722c2213227daae44f2a42b`
 **Scope:** conformance tests, CI verification controls and evidence documentation only; no contractual/runtime implementation changes.
 
 ## 1. Objective and acceptance standard
 
 IP-04 verifies that the separately versioned PSL 1.1 / FIR 1.1 implementation conforms to its versioned schemas and executable contracts, while the frozen PSL 1.0 / FIR 1.0 implementation and its conformance assets remain unchanged.
 
-IP-04's technical CI acceptance condition is satisfied when the full hosted CI matrix on this branch passes on Python 3.10, 3.11 and 3.12, including the repository-level frozen-baseline integrity test in each job. The definitive branch-specific run and job evidence are recorded in Section 4. Formal IP-04 closure remains subject to Project Owner review and acceptance.
+IP-04's technical CI acceptance condition was satisfied when the full hosted CI matrix on this branch passed on Python 3.10, 3.11 and 3.12, including the repository-level frozen-baseline integrity test in each job. The definitive branch-specific run and job evidence are recorded in Section 4.
+
+**Formal Project Owner decision:** On 2026-11-30, the Project Owner explicitly stated: **“j'accepte IP-04”**. IP-04 is therefore formally accepted and closed at the IP-04 scope.
+
+This acceptance confirms the conformance/non-regression work package and its documented evidence. It does **not** authorize PR creation, merge, deployment, migration, runtime transition, M2 closure or M3 activation. Those remain separate decisions/gates.
 
 ## 2. Requirement-to-evidence matrix
 
@@ -106,7 +110,7 @@ The successful run tested commit `769e82e0b4b2db8e753a4ba88dcec7200b7cb548`. Thi
 
 **Evidence:** [GitHub Actions — Finkernel CI, Run #310](https://github.com/mkrdiop/finkernel-psl/actions/runs/46464490790).
 
-**Conclusion:** the IP-04 branch-specific hosted CI matrix is green on Python 3.10, 3.11 and 3.12, including the PSL/FIR 1.1 conformance and frozen 1.0 baseline-isolation checks. This establishes technical CI evidence; it does not by itself constitute formal Project Owner acceptance or authorize PR creation, merge, deployment, migration or runtime transition.
+**Conclusion:** the IP-04 branch-specific hosted CI matrix is green on Python 3.10, 3.11 and 3.12, including the PSL/FIR 1.1 conformance and frozen 1.0 baseline-isolation checks.
 
 ## 5. Retrieved parent-branch CI evidence
 
@@ -119,13 +123,13 @@ The run executed schema validation, Python compilation, M1 compiler/schema/golde
 
 Evidence: https://github.com/mkrdiop/finkernel-psl/actions/runs/46455337362
 
-**Qualification:** this is the verified parent-IP-03 matrix. It does not contain the IP-04 cross-layer conformance test or executable frozen-baseline gate, so it is not counted as final IP-04 acceptance evidence.
+**Qualification:** this is the verified parent-IP-03 matrix. It does not contain the IP-04 cross-layer conformance test or executable frozen-baseline gate, so it is supporting evidence only, not final IP-04 acceptance evidence.
 
 ## 6. Frozen baseline compare
 
 A fresh GitHub compare of the current IP-04 branch `psl-1.1/ip-04-conformance` against frozen baseline `4137f31f13655d89a722c2213227daae44f2a42b` reported:
-- 93 commits ahead;
-- 0 commits behind;
+- **96 commits ahead**;
+- **0 commits behind**;
 - all changed PSL/FIR/runtime implementation files are versioned 1.1 additions;
 - the only modified existing paths are `.github/workflows/ci.yml` and `pyproject.toml`;
 - no existing PSL 1.0 / FIR 1.0 schema, source, conformance, fixture or golden-vector file is modified or deleted in the compare inventory.
@@ -134,16 +138,21 @@ Compare endpoint evidence: https://github.com/mkrdiop/finkernel-psl/compare/4137
 
 The branch is 0 commits behind the frozen baseline. The executable CI assertion independently enforces the same protected-path invariant.
 
-## 7. Preserved boundaries and exclusions
+## 7. Coverage limits, preserved boundaries and exclusions
 
+- The dossier records executed tests and CI results; it does not claim a measured line/branch coverage percentage or a coverage threshold.
+- The executable baseline test protects the defined PSL/FIR 1.0 path families. The current full Git comparison provides the broader inventory check for this branch.
+- The CI workflow step named “Validate versioned JSON Schemas” checks JSON syntax; Draft 2020-12 meta-schema validation is performed by the Python conformance tests.
 - PSL 1.0 / FIR 1.0 remain frozen and unchanged.
 - IP-04 does not change financial semantics, schemas, models, canonicalization or runtime behavior.
 - FIR 1.1's typed payment-obligation record remains coupon-memory-specific; principal obligations remain immutable runtime-level records as documented in IP-03. No FIR taxonomy extension is introduced.
 - No durable external persistence adapter or actual settlement execution is introduced.
-- No PR, merge, deployment, migration or runtime transition is performed.
+- No PR, merge, deployment, migration or runtime transition is performed or authorized by this acceptance.
 - M2 remains open; M3 remains inactive.
 
-## 8. Completion checklist
+## 8. Acceptance record and completion checklist
+
+**Project Owner decision — 2026-11-30:** **ACCEPTED.** The Project Owner explicitly approved IP-04 after reviewing the acceptance dossier, including the requirement-to-evidence mapping, coverage limits, three-version CI evidence and frozen-baseline comparison.
 
 - [x] Cross-layer PSL/FIR 1.1 schema, fixture and dispatch tests added.
 - [x] Baseline immutability assertion added.
@@ -153,6 +162,6 @@ The branch is 0 commits behind the frozen baseline. The executable CI assertion 
 - [x] IP-04 Python 3.11 hosted CI green — job `142009335180`.
 - [x] IP-04 Python 3.12 hosted CI green — job `142009334555`.
 - [x] IP-04 baseline-isolation and PSL/FIR 1.1 conformance gates pass in all three jobs.
-- [x] Final IP-04 branch compare: 93 commits ahead, 0 behind; no existing PSL/FIR 1.0 artifact modified/deleted.
+- [x] Final IP-04 branch compare: 96 commits ahead, 0 behind; no existing PSL/FIR 1.0 artifact modified/deleted.
 - [x] IP-04 hosted run #310 URL, tested commit and all three job conclusions recorded.
-- [ ] Formal Project Owner review and acceptance of IP-04.
+- [x] Formal Project Owner review and acceptance of IP-04 recorded on 2026-11-30.
