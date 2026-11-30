@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finkernel.dev/schemas/fir/v1.1/fir-document.schema.json",
+  "title": "Finkernel FIR 1.1 Document Envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_id", "document_type", "document_version", "created_at",
+    "psl_version", "fir_version", "runtime_contract_version",
+    "event_schema_version", "canonicalization_profile", "conformance_profile",
+    "contract", "contract_hash", "configuration", "configuration_hash",
+    "provenance"
+  ],
+  "properties": {
+    "document_id": {"type": "string", "format": "uuid"},
+    "document_type": {"const": "FIR_CONTRACT"},
+    "document_version": {"const": "1.1"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "psl_version": {"const": "1.1"},
+    "fir_version": {"const": "1.1"},
+    "runtime_contract_version": {"const": "FK-RUNTIME/1.1"},
+    "event_schema_version": {"const": "FK-EVENT/1.1"},
+    "canonicalization_profile": {"const": "FIR-C14N/1.1"},
+    "conformance_profile": {"const": "FK-CONFORMANCE/1.1"},
+    "contract": {
+      "type": "object",
+      "required": ["fir_version"],
+      "properties": {"fir_version": {"const": "1.1"}}
+    },
+    "contract_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "configuration": {"type": "object"},
+    "configuration_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_document_id", "source_document_hash"],
+      "properties": {
+        "source_document_id": {"type": "string", "minLength": 1},
+        "source_document_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  }
+}
