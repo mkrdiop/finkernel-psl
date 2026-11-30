@@ -1,0 +1,65 @@
+{
+  "artifact": "FinKernel PSL 1.1 / FIR 1.1 release candidate",
+  "classification": "internal-technical-candidate-not-published",
+  "repository": "mkrdiop/finkernel-psl",
+  "candidate_branch": "psl-1.1/ip-05-phoenix-fixture",
+  "candidate_parent_commit": "0527e9ddc9278de28ce2c79191f46f371f295a55",
+  "candidate_commit_sha": "recorded-after-this-manifest-commit-in-Linear-SFI-33",
+  "frozen_legacy_baseline": "4137f31f13655d89a722c2213227daae44f2a42b",
+  "versions": {
+    "language": "PSL/1.1",
+    "financial_ir": "FIR/1.1",
+    "runtime": "FK-RUNTIME/1.1",
+    "event": "FK-EVENT/1.1",
+    "canonicalization": "FIR-C14N/1.1",
+    "conformance": "FK-CONFORMANCE/1.1"
+  },
+  "ci": {
+    "workflow": ".github/workflows/ci.yml",
+    "matrix": ["Python 3.10", "Python 3.11", "Python 3.12"],
+    "required": [
+      "versioned JSON Schema validation",
+      "Python source compilation",
+      "M1 compiler/schema/golden/property tests",
+      "FIR 1.1 model and canonicalization tests",
+      "PSL 1.0 and PSL/FIR 1.1 conformance and baseline-isolation tests",
+      "SFI-12 scheduler tests",
+      "SFI-13 lifecycle/trace/ledger tests",
+      "FK-RUNTIME 1.1 calendar/event/lifecycle/replay tests"
+    ],
+    "exact_run_and_result": "recorded in Linear SFI-33 against the frozen candidate SHA"
+  },
+  "protected_contracts": {
+    "PSL/1.0": "frozen-unchanged",
+    "FIR/1.0": "frozen-unchanged",
+    "implicit_fallback": "prohibited",
+    "implicit_migration": "prohibited"
+  },
+  "package_documents": [
+    "docs/PSL_1.1_RELEASE_NOTES.md",
+    "docs/PSL_1.1_RELEASE_MANIFEST.json",
+    "docs/PSL_1.1_COMPATIBILITY_AND_ROLLBACK.md",
+    "docs/PROJECT_OWNER_RELEASE_DECISION_DOSSIER.md",
+    "docs/IP-04_CONFORMANCE.md",
+    "docs/IP-05_CONFORMANCE.md",
+    "docs/IP-06_FINAL_REVIEW.md"
+  ],
+  "known_limitations": [
+    "no external durable persistence adapter",
+    "no external settlement execution or confirmation",
+    "production operational readiness not assessed"
+  ],
+  "governance": {
+    "D00": "approved-and-completed",
+    "D01": "conditionally-approved; condition-satisfied",
+    "PR_creation": "not-authorized",
+    "merge": "not-authorized",
+    "baseline_promotion": "not-authorized",
+    "tag_or_release_publication": "not-authorized",
+    "migration": "not-authorized",
+    "deployment": "not-authorized",
+    "runtime_transition": "not-authorized",
+    "M2": "open",
+    "M3": "inactive"
+  }
+}
