@@ -1,7 +1,7 @@
 # FK-CONFORMANCE-CORPUS/1.2 — Normative Corpus Manifest
 
 **Manifest schema:** FK-CONFORMANCE-CORPUS-MANIFEST/1.0  
-**Status:** Documentary inventory; exact fixtures and verified digests are not yet materialized.  
+**Status:** Materialized corpus v1.0 — 23 immutable vector fixtures and reference digests recorded on 2026-11-30; conformance execution NOT RUN.  
 **Execution authorization:** None.
 
 ## Binding
@@ -40,8 +40,20 @@ Manifest digest is SHA-256(UTF8("FK-CONFORMANCE-CORPUS/1.2") || 0x00 || canonica
 | PROV-001 | NEGATIVE | obligation lacks accrual-source edge | PROVENANCE_INCOMPLETE |
 | VER-001 | GOLDEN | frozen FIR/1.0 and FIR/1.1 fixtures | original bytes and hashes unchanged |
 
-## Materialization status
-The inventory is normative as required scope, but exact fixtures, canonical bytes and verified digests are not yet present for every vector. Such vectors are SPECIFIED_NOT_MATERIALIZED and MUST NOT be reported as passing. A corpus used for a conformance claim must have zero unmaterialized mandatory vectors. No expected digest is fabricated in this document.
+## Materialization record — 2026-11-30
+
+The v1.0 fixture bundle and manifest are materialized:
+
+| Artifact | Path | Digest |
+|---|---|---|
+| Fixture bundle | `tests/fixtures/fir12/vectors_v1.json` | SHA-256 `086a2af7c89a51b441e73bbb19bf0c05253a6311e9fdb106e81bc4063304f2b8` |
+| Corpus manifest | `tests/fixtures/fir12/manifest_v1.json` | Domain-separated manifest hash `55b3015c2a7671641d295ea45ab113bcdc3d6a90a06844a6766a88d6d561f67a` |
+
+The bundle contains all **23** vector IDs listed above. The manifest pins the bundle digest, each vector's JSON Pointer selector, expected outcome, canonical UTF-8 bytes (hex) and expected digest for golden vectors. The event golden uses the FK-EVENT/1.2 domain; record/canonicalization goldens use FIR-C14N/1.2. The manifest digest is computed as SHA-256 over the exact FK-CONFORMANCE-CORPUS/1.2 domain prefix, one zero byte and canonical manifest bytes with the manifest_hash field excluded.
+
+The reproducible materializer is `scripts/materialize_fir12_corpus.py`. It regenerates the manifest from the committed bundle; `--check` compares the generated manifest byte-for-byte with the committed manifest.
+
+**Evidence boundary:** fixture and digest materialization is complete, but no conformance tests have been implemented or executed. No vector is reported as PASS. The corpus is an evidence input, not a runtime dependency.
 
 ## Non-authorization
 This manifest does not authorize implementation, test coding/execution, PR, merge, release, migration, deployment, external persistence or settlement execution.
@@ -49,4 +61,4 @@ This manifest does not authorize implementation, test coding/execution, PR, merg
 
 ## Project Owner validation
 
-The Project Owner validated the corpus manifest contract and required vector inventory on 2026-11-30. This is documentary validation only; it does not mean the fixtures/digests have been materialized or passed, and does not authorize test implementation or execution.
+The Project Owner validated the corpus manifest contract and required vector inventory on 2026-11-30. The fixture bundle and reference digest materialization was subsequently completed on 2026-11-30. This does not mean the vectors have passed conformance; test implementation and execution remain separate authorization gates.
