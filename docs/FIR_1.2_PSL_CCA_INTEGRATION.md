@@ -34,7 +34,20 @@ cca = result.cca
 
 The adapter computes the source SHA-256 over UTF-8 source with CRLF normalized to LF. The CCA digest is domain-separated with FK-CCA/1.2 over canonical CCA content excluding compiled_contract_hash. verify_cca_hash can verify both CCA content and, when source_text is supplied, the original PSL source digest.
 
-## 3. Currently supported PSL/1.1 subset
+## 3. Hash and artifact encoding bindings
+
+The integration uses the existing PSL compiler source-digest convention and the following explicit domain-separated content hashes. Each digest is SHA-256 over the exact ASCII domain prefix, one zero byte and FIR-C14N/1.2 canonical UTF-8 JSON bytes with the artifact's own hash field excluded:
+
+| Artifact | Domain prefix | Self-hash field |
+|---|---|---|
+| CCA | FK-CCA/1.2 | compiled_contract_hash |
+| Currency registry | FK-CURRENCY-REGISTRY/1.2 | currency_registry_hash |
+| Calendar snapshot | FK-CALENDAR/1.2 | calendar_hash |
+| Event-order policy | FK-EVENT-ORDER/1.2 | ordering_policy_hash |
+| Execution profile | FK-EXEC-PROFILE/1.2 | profile_hash |
+
+The source_contract_hash is SHA-256 over the exact UTF-8 PSL source after CRLF is normalized to LF, matching the existing compiler's source hashing convention. Artifact loading requires the original PSL source text and verifies this source hash before returning a CCA. The CCA and artifact domain prefixes above are the implementation's explicit content-addressing bindings; external artifact producers must use these exact bytes and canonicalization rules.
+## 4. Currently supported PSL/1.1 subset
 
 - Exactly one memory_coupon component with memory disabled.
 - Exactly one conditional_capital_protection component.
@@ -47,7 +60,7 @@ The adapter computes the source SHA-256 over UTF-8 source with CRLF normalized t
 
 Memory accumulation, FX conversion, quanto, cross-currency, multiple coupon/autocall/capital components and other reference aggregations fail closed. Coupon eligibility and autocall trigger decisions are represented by upstream result events. The runtime validates feature bindings, exact coupon accrual, autocall redemption fraction and the exact worst-of maturity formula; it does not authenticate upstream producer authority or act as a pricing/market-data engine.
 
-## 4. Load verified immutable artifacts
+## 5. Load verified immutable artifacts
 
 Artifacts are UTF-8 strict JSON files. Registry, calendar and ordering-policy hashes use their own domain prefixes. The profile binds their IDs, versions and hashes and includes the currency registry snapshot used by the obligation quantizer. The CCA must be pinned by exact ID/hash in the profile.
 
@@ -67,7 +80,7 @@ loaded = load_execution_artifacts(
 
 The execution timestamp is mandatory. The loader checks the half-open profile effective interval and prospective revocation using that explicit timestamp. Loaded mappings are read-only. Artifact loading verifies and exposes the calendar snapshot; actual business-day adjustment remains outside this reducer.
 
-## 5. Execute the logical reducer
+## 6. Execute the logical reducer
 
 ```python
 from finkernel.v12 import FIR12Runtime
@@ -84,6 +97,6 @@ result = runtime.execute(
 
 This is an in-memory logical reduction only. It does not persist state, create a durable checkpoint, perform replay storage, connect to payment rails or execute settlement.
 
-## 6. Test authorization boundary
+## 7. Test authorization boundary
 
 The planned test matrix is documented in FIR_1.2_INTEGRATION_TEST_PLAN.md. No test modules have been implemented and no tests have been executed. A separate Project Owner authorization is required for test implementation, followed by a further explicit authorization for test execution.
