@@ -1,4 +1,4 @@
-"""Versioned PSL 1.1 compiler and typed AST public API."""
+"""Versioned PSL 1.1 compiler, FIR emitter and typed AST public API."""
 
 from .ast import (
     AutocallAST,
@@ -23,6 +23,7 @@ from .ast import (
     UnderlyingAST,
 )
 from .compiler import PSL11CompilationResult, PSL11Compiler, PSL11Diagnostic
+from .fir_emitter import emit_fir11_contract
 
 __all__ = [
     "AutocallAST",
@@ -48,4 +49,5 @@ __all__ = [
     "ReferenceAST",
     "ScheduleAST",
     "UnderlyingAST",
+    "emit_fir11_contract",
 ]
